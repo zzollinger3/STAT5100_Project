@@ -38,13 +38,14 @@ library(DHARMa)
 library(car)
 library(pROC)
 library(caret)
+library(metrica)
 ```
 
 # Introduction
 
-Lung Cancer is the leading cause of cancer related death in the United States, accounting for about 1 out of every 5 cancer deaths in the country. This is driven by a number of factors, including various behavioral, environmental, and genetic risk factors. Identifying which specific factors most strongly elevate the risk of lung cancer is essential for identifying those who are most likely to develop lung cancer. In this study, we analyze a clinical and lifestyle dataset of 5,000 individuals to evaluate the driving factors of lung cancer risk and the predictive accuracy of these factors. Specifically we aim to answer this question: What demographic, lifestyle, environmental, and clinical features are most relevant in predicting lung cancer risk?
+Lung Cancer is the leading cause of cancer related death in the United States, accounting for about 1 out of every 5 cancer deaths in the country. This is driven by a number of factors, including various behavioral, environmental, and genetic risk factors. Identifying which specific factors most strongly elevate the risk of lung cancer is essential for identifying those who are most likely to develop lung cancer. In this study, we analyze a clinical and lifestyle dataset of 5,000 individuals to evaluate the driving factors of lung cancer risk and the predictive accuracy of these factors. Specifically we aim to answer this question: What demographic, lifestyle, environmental, and clinical features are most relevant in predicting lung cancer risk? Finding an answer to this question in our study could help add to the current research and understanding on this topic. This can help individuals understand what factors in their lives may place them at higher risk for lung cancer. It could also help healthcare professionals more effectively flag patients with lung cancer risk. They would then be able to test them for lung cancer before it has time to develop and become severe, thus improving the quality of life of those patients. 
 
-To answer this question, we will fit two distinct models. First, we will build an inferential logistic regression model using the covariates we hypothesize will drive higher lung cancer risk. After this first model is evaluated, we will construct a predictive model using data-driven model selection and evaluate it using cross-validation.
+To answer this question, we will fit two distinct models. First, we will build an inferential logistic regression model using the covariates we hypothesize will drive higher lung cancer risk. After this first model is evaluated, we will construct a predictive model using data-driven model selection and evaluate it using cross-validation. 
 
 # Methods
 
@@ -153,9 +154,10 @@ $$
 # test <- lung[-train_ids, ]
 ```
 
+
 # Results
 
-The results from our inference model show that each covariate of interest and the variables we were controlling for, were found to be statistically significant for $\alpha=0.05$, except for gender. This demonstrates that we had a good understanding of what data about a person would be useful for determining their lung cancer risk. 
+The results from our inference model show that each covariate of interest and the variables we were controlling for, were found to be statistically significant at the significance level of $\alpha=0.05$, except for gender. This demonstrates that we had a good understanding of what data about a person would be useful for determining their lung cancer risk. 
 
 ```{r}
 #| warning: false
@@ -172,7 +174,8 @@ exp(confint(infer, parm=c("pack_years", "air_pollution_index", "radon_exposure",
 nullDev <- 5610
 residDev <- 911
 R2 <- 1 - residDev/nullDev
-R2
+
+cat("Psuedo R Squared:", R2)
 
 ```
 
@@ -180,42 +183,49 @@ Additionally, we correctly hypothesized that smoking in pack years, air pollutio
 
 However, despite correctly understanding the direction that each covariate would affect lung cancer risk. the magnitudes of the predictors' coefficients were different than what we had previously suspected. We had assumed that the smoking covariate would have the increase the odds of lung cancer the most, followed by air pollution, radon exposure, and finally a family history of cancer. The covariate that increased the odds of lung cancer the most for this dataset was actually a family history of cancer with a odds multiplier of about 5.67 followed by radon exposure with an estimate of 3.23, then smoking in pack years at 1.92, and finally air pollution at 1.05. These are all the adjusted estimates that are interpreted as the factor multiplied to the odds of being at risk for lung cancer given a one unit increase in the corresponding predictor. It is important to note the variables of radon exposure and family history of cancer have extremely wide confidence intervals. Since they are both binary variables, when we interpret a one unit increase in them, that essentially moves it from a "no" to "yes" for those variables which is a big difference. Conversely, pack years and the air pollution index have smaller estimates for the factor by which they increase the odds of lung cancer risk, but their confidence intervals are much tighter. Also, since they are continuous variables, the increased odds of lung cancer risk would compound by increasing by multiple pack years or several air pollution indices. Exercise hours per week is similar to the pack years and air pollution variables since it is continuous, but it is the one variable of interest associated with a decrease in lung cancer risk. For every extra hour of exercise per week, the odds of lung cancer risk is expected to decrease by a factor of about 0.75, and its confidence interval is not very wide. 
 
-Another important method of determining the effectiveness of the inference model is through its area under the curve(AUC). Because the response variable of lung cancer risk is binary, each observation will be given a predicted probability and then based on the probability be classified as yes or no for lung cancer risk. The AUC represents the proportion of the observations that were placed into the correct category by only using the covariates included in the model. 
+The other result shown here for the inference model was the Pseudo R Squared value of 0.8376. This value makes a comparison between a model that uses only the intercept (null model) and the model we fit. It tells us that our model reduces the deviance by about 84% compared to using none of the included predictors. Therefore, while not a perfect model, our included predictors improve the model's ability to understand when an observation will have a higher probability of lung cancer risk or not. 
+
+Another important method of determining the effectiveness of our inference model is through its area under the curve(AUC). Because the response variable of lung cancer risk is binary, each observation will be given a predicted probability and then based on the probability be classified as yes or no for lung cancer risk. The AUC represents the probability that a the model will rank a randomly chosen positive observation (has lung cancer risk) above a randomly selected negative observation, by only using the covariates included in the model. 
 
 ```{r}
 #| fig-cap: "Area under the curve (AUC) representing the proportion of observations classified correctly as yes or no for lung cancer risk"
 # the fitted values of the model
 prob <- fitted(infer)
 
-curve <- roc(dat$lung_cancer_risk ~ prob, plot = TRUE, print.auc = TRUE)
+roc(dat$lung_cancer_risk ~ prob, plot = TRUE, print.auc = TRUE)
 
-coords(
-  curve,
-  x = "best",
-  best.method = "youden",
-  ret = c("threshold", "sensitivity", "specificity")
-)
 ```
 
-Our model achieved a 0.993 AUC, which is extremely accurate and represents the power of our chosen predictors to detect and correctly classify these observations into those with and without lung cancer risk. 
+Our model achieved a 0.993 AUC, which is extremely accurate and represents the power of our chosen predictors to distinguish between observations with and without lung cancer risk. 
+
+In addition to the area under the curve, accuracy, sensitivity, and specificity are important metrics for our model. Accuracy is the proportion of correctly classified observations out of all the observations in the data set. The sensitivity, or recall, of our model refers to the proportion of observations that the model predicted had lung cancer risk out of all the observations with lung cancer risk. In other words, it is the true positives divided by the sum of the true positives and false negatives. The specificity of our model is the proportion of observations that the model placed as not having lung cancer risk out of all the observations without lung cancer risk. This is the true negative classifications divided by the sum of the true negatives and false positives. The figure below details the true positives, false positives, true negatives, and false negatives in a confusion matrix to show the accuracy of our model. As this is an inference model, we decided to make the prediction threshold 0.5 to avoid reporting an overly confident model after optimizing for the best threshold. This means that any observation that the model predicts a probability of having lung cancer risk greater than or equal to 0.5, it will classify it as having lung cancer risk. 
 
 ```{r}
+#| fig-cap: "Confusion matrix displaying the classification results of the inference model"
 predicted <- c()
 for (i in 1:length(prob)) {
-  if (prob[i] >= 0.218) {
-    predicted <- c(predicted, 1)
+  if (prob[i] >= 0.5) {
+    predicted <- c(predicted, 1) # classify as having lung cancer risk
   }
   else {
-    predicted <- c(predicted, 0)
+    predicted <- c(predicted, 0) # classify as no risk
   }
 }
-length(as.factor(predicted))
-length(dat$lung_cancer_risk)
 
-conf_matrix <- confusionMatrix(as.factor(predicted), as.factor(dat$lung_cancer_risk), positive = "1")
-print(conf_matrix$table)  # Shows TP, FP, TN, FN
+confusion_matrix(
+  obs = dat$lung_cancer_risk,
+  pred = predicted,
+  plot = TRUE,
+  unit = "count",
+  colors = c(low = "#E9FBF6", high ="#00796B"),
+  print_metrics = TRUE,
+  metrics_list = c("accuracy", "specificity", "recall"),
+  position_metrics = "bottom"
+)
+
 ```
 
+The figure above demonstrates some impressive results for our inference model. The accuracy means that the model correctly classified 96% of all the observations in the data set. The recall or sensitivity was a bit lower at 0.91, meaning that 91% of the observations with lung cancer risk were correctly identified. And the specificity means that 97% of the observations without lung cancer risk were correctly identified. This means that the model, on this data, is better at detecting observations without lung cancer risk than those with risk. Changing the threshold that the model uses for classification would allow the model to perform better in either sensitivity or specificity while slowly getting worse in the other. This could be helpful for potential applications of this or similar models. For example, if the goal was to maximize the number of patients correctly identified as having lung cancer risk, you could change the threshold to increase the sensitivity of the model, but it would come with the consequence of more false positives. 
 
 # Discussion / Conclusion
 
