@@ -40,13 +40,16 @@ library(car)
 library(pROC)
 library(caret)
 library(metrica)
+library(MASS)
+library(tidyverse)
+library(knitr)
 ```
 
 # Introduction
 
-Lung Cancer is the leading cause of cancer related death in the United States, accounting for about 1 out of every 5 cancer deaths in the country. This is driven by a number of factors, including various behavioral, environmental, and genetic risk factors. Identifying which specific factors most strongly elevate the risk of lung cancer is essential for identifying those who are most likely to develop lung cancer. In this study, we analyze a clinical and lifestyle dataset of 5,000 individuals to evaluate the driving factors of lung cancer risk and the predictive accuracy of these factors. Specifically we aim to answer this question: What demographic, lifestyle, environmental, and clinical features are most relevant in predicting lung cancer risk? Finding an answer to this question in our study could help add to the current research and understanding on this topic. This can help individuals understand what factors in their lives may place them at higher risk for lung cancer. It could also help healthcare professionals more effectively flag patients with lung cancer risk. They would then be able to test them for lung cancer before it has time to develop and become severe, thus improving the quality of life of those patients. 
+Lung Cancer is the leading cause of cancer related death in the United States, accounting for about 1 out of every 5 cancer deaths in the country. This is driven by many factors, including various behavioral, environmental, and genetic risk factors. Identifying which specific factors most strongly elevate the risk of lung cancer is essential for identifying those who are most likely to develop lung cancer. In this study, we analyze a clinical and lifestyle dataset of 5,000 individuals to evaluate the driving factors of lung cancer risk and the predictive accuracy of these factors. Specifically we aim to answer this question: What demographic, lifestyle, environmental, and clinical features are most relevant in predicting lung cancer risk? Finding an answer to this question in our study could help add to the current research and understanding on this topic. This can help individuals understand what factors in their lives may place them at higher risk for lung cancer. It could also help healthcare professionals more effectively flag patients with lung cancer risk. They would then be able to test them for lung cancer before it has time to develop and become severe, thus improving the quality of life of those patients. 
 
-To answer this question, we will fit two distinct models. First, we will build an inferential logistic regression model using the covariates we hypothesize will drive higher lung cancer risk. After this first model is evaluated, we will construct a predictive model using data-driven model selection and evaluate it using cross-validation. 
+To answer this question, we will fit two distinct models. First, we will build an inferential logistic regression model using the covariates we hypothesize will drive higher lung cancer risk. After this first model is evaluated, we will construct a predictive model using data-driven model selection and evaluate it using both cross-validation and a test set. 
 
 # Methods
 
@@ -54,7 +57,7 @@ Our dataset of choice came from the kaggle website (https://www.kaggle.com/datas
 
 For our inference model, we did not want our hypothesis or chosen covariates to be influenced by the data itself. We did this to maintain the integrity of our inferences and not introduce bias into our model.
 
-After researching and learning about several of the potential variables related to lung cancer risk, we decided on a few for our inference model. Due to large amounts of research, we suspect that the largest effect will come from the smoking variable. In particular, we have decided to use pack years in this model, which is calculated as the number of cigarettes smoked per day divided by 20 (where 20 is considered the size of one pack) and then multiplied by the number of years that person has smoked. This variable therefore explains not only how long an individual has been smoking but the rate at which they smoke as well. In addition to smoking, we suspect that higher levels of air pollution, an exposure to radon, and a family history of cancer will be postively correlated with lung cancer risk. More specifically we hypothesize that air pollution will have the next largest effect followed by radon exposure and finally a family history of cancer, which we believe will have the smallest effect on cancer risk among these predictors. Finally, we suspect that an increase in exercise hours per week will be associated with a lower risk for lung cancer.
+After researching and learning about several of the potential variables related to lung cancer risk, we decided on a few for our inference model. Due to large amounts of research, we suspect that the largest effect will come from the smoking variable. In particular, we have decided to use pack years in this model, which is calculated as the number of cigarettes smoked per day divided by 20 (where 20 is considered the size of one pack) and then multiplied by the number of years that person has smoked. This variable therefore explains not only how long an individual has been smoking, but also the rate at which they smoke. In addition to smoking, we suspect that higher levels of air pollution, an exposure to radon, and a family history of cancer will be postively correlated with lung cancer risk. More specifically, we hypothesize that air pollution will have the next largest effect, followed by radon exposure, and finally a family history of cancer, which we believe will have the smallest effect on cancer risk among these predictors. Finally, we suspect that an increase in exercise hours per week will be associated with a lower risk for lung cancer.
 
 Therefore, with these covariates chosen for the hypothesis, we fit the following inference model while controlling for the variables of age, gender, and body mass index(BMI). We did not believe there were any notable interactions between these variables, so none were included in the model. The model equation is "lung_cancer_risk \~ pack_years + air_pollution_index + radon_exposure + family_history_cancer + exercise_hours_per_week + age + gender + bmi"
 
@@ -69,7 +72,7 @@ infer <- glm(lung_cancer_risk ~ pack_years + air_pollution_index + radon_exposur
              data=dat, family="binomial")
 ```
 
-Each covariate was carefully chosen for a specific reason to be included in the model. The known health impacts of smoking and air pollution made them clear choices for this model as a way of validating lots of research on this topic. Radon exposure was another covariate that we assumed would have a clear positive correlation with lung cancer risk due to it being a radioactive gas. Exercise is known to have various health benefits and therefore was one of the few variables in this data set that we thought had the potential of having a negative correlation with lung cancer risk, so we wanted to include it to see its relationship. We know that with some types of cancer having a family history of it can be a key indicator for risk, so we included this covariate to determine if lung cancer has a similar relationship.
+Each covariate was carefully chosen for a specific reason to be included in the model. The known health impacts of smoking and air pollution made them clear choices for this model as a way of validating extensive research on this topic. Radon exposure was another covariate that we assumed would have a clear positive correlation with lung cancer risk since it's a radioactive gas. Exercise is known to have various health benefits and therefore was one of the few variables in this data set that we thought had the potential of having a negative correlation with lung cancer risk, so we wanted to include it to see its relationship. We know that having a family history of some cancer types can be a key indicator for risk, so we included this covariate to determine if lung cancer has a similar relationship.
 
 The inference model we created makes certain assumptions in order to produce its interpretable values for each of the variables. The model's results become invalidated if these assumptions are not met, so we created a few plots to verify them. Because the response variable is binary, we use simulated residuals based off the inference model we fit to test our assumptions.
 
@@ -110,7 +113,7 @@ dat[c(698, 2936, 4021), c("age", "gender", "pack_years", "air_pollution_index",
 
 ```
 
-Point 698 doesn't appear too abnormal, while they are on the younger side, they have smoked for a while, been exposed to radon, and live in a place with a slightly higher than average air pollution index. Therefore, it is not too surprising or extreme that they are at risk for lung cancer. Observation 2936 seems to have been flagged because they have smoked the equivalent of one pack a day for 17 years and yet are not at lung cancer risk. However, I don't think this is justification enough to remove the data point because the air pollution index is below average and they have not been exposed to radon or have a family history of cancer. Finally, observation 4021 is of interest because despite living in a lower than average air pollution index and only having smoked the equivalent of a pack of cigarettes a day for 2 years, they are marked as having lung cancer risk. Due to their advanced age and their time smoking even though it is on the shorter end, it does not seem unreasonable for them to be at risk. Therefore, we have decided to keep all observations in the model and don't feel that the presence of any of these outliers have a very large impact on the model.
+Point 698 doesn't appear too abnormal, while they are on the younger side, they have smoked for a while, been exposed to radon, and live in a place with a slightly higher than average air pollution index. Therefore, it is not too surprising or extreme that they are at risk for lung cancer. Observation 2936 seems to have been flagged because they have smoked the equivalent of one pack a day for 17 years and yet are not at lung cancer risk. However, we don't think this is justification enough to remove the data point because the air pollution index is below average and they have not been exposed to radon or have a family history of cancer. Finally, observation 4021 is of interest because despite living in a lower than average air pollution index and only having smoked the equivalent of a pack of cigarettes a day for 2 years, they are marked as having lung cancer risk. Due to their advanced age and their time smoking even though it is on the shorter end, it does not seem unreasonable for them to be at risk. Therefore, we have decided to keep all observations in the model and don't feel that the presence of any of these outliers have a very large impact on the model.
 
 Next, we focused on exploring the data in preparation for creating our prediction model. This prediction model will also be a logistic regression model. However, unlike the inferential model, which was restricted to our selected covariates, the predictive model considers the full set of 29 possible predictor variables in the dataset. These include various demographic, lifestyle, environmental, and clinical indicators.
 
@@ -141,17 +144,6 @@ For logistic regression, the logit link connects $\pi_i$ to the linear predictor
 $$
 g(\pi_i) = \log\left(\frac{\pi_i}{1-\pi_i}\right) = \eta_i
 $$
-
-
-
-```{r}
-# n <- nrow(lung)
-# train_ids <- sample.int(n, size = floor(0.85 * n))
-
-# train <- lung[train_ids, ]
-# test <- lung[-train_ids, ]
-```
-
 
 # Results
 
@@ -225,6 +217,218 @@ confusion_matrix(
 
 The figure above demonstrates some impressive results for our inference model. The accuracy means that the model correctly classified 96% of all the observations in the data set. The recall or sensitivity was a bit lower at 0.91, meaning that 91% of the observations with lung cancer risk were correctly identified. And the specificity means that 97% of the observations without lung cancer risk were correctly identified. This means that the model, on this data, is better at detecting observations without lung cancer risk than those with risk. Changing the threshold that the model uses for classification would allow the model to perform better in either sensitivity or specificity while slowly getting worse in the other. This could be helpful for potential applications of this or similar models. For example, if the goal was to maximize the number of patients correctly identified as having lung cancer risk, you could change the threshold to increase the sensitivity of the model, but it would come with the consequence of more false positives. 
 
+```{r}
+n <- nrow(dat)
+train_ids <- sample.int(n, size = floor(0.85 * n))
+
+train <- dat[train_ids, ]
+trainTarget <- train$lung_cancer_risk
+test <- dat[-train_ids, ]
+```
+
+## Predictive Model Data Analysis (Training Set)
+
+To prevent data leakage and ensure our 15% test set ($n = 750$) provides an unbiased evaluation of out-of-sample predictive performance, all exploratory data analysis (EDA) was conducted strictly on the 85% training partition ($n = 4,250$).
+
+```{r}
+target_summary <- train %>%
+  count(lung_cancer_risk) %>%
+  mutate(
+    Status = ifelse(lung_cancer_risk == 1, "At Risk (1)", "No Risk (0)"),
+    Proportion = round(n / sum(n), 4)
+  ) %>%
+  dplyr::select(Status, Count = n, Proportion)
+
+kable(target_summary, caption = "Distribution of Lung Cancer Risk in the Training Set (n = 4,250)")
+```
+
+## Target Distribution and Summary Statistics
+
+In the training set, 3,200 individuals (75.29%) are classified as having no lung cancer risk (0), while 1,050 individuals (24.71%) are classified as having elevated lung cancer risk (1). Because of this approximate 3:1 class imbalance, relying only on raw classification accuracy during model selection can be misleading; evaluating AUC-ROC, sensitivity (recall), and specificity alongside probability threshold tuning will be needed.
+
+```{r}
+#| warning: false
+#| message: false
+eda_stats <- train %>%
+  dplyr::select(-lung_cancer_risk) %>%
+  pivot_longer(everything(), names_to = "Covariate", values_to = "Value") %>%
+  group_by(Covariate) %>%
+  summarise(
+    Mean = round(mean(Value), 2),
+    SD = round(sd(Value), 2),
+    Median = round(median(Value), 2),
+    Min = min(Value),
+    Max = max(Value),
+    .groups = "drop"
+  )
+
+cor_df <- tibble(
+  Covariate = names(train)[names(train) != "lung_cancer_risk"],
+  Correlation = sapply(train[names(train) != "lung_cancer_risk"], function(x) {
+    round(cor(x, train$lung_cancer_risk), 3)
+  })
+)
+
+eda_table <- eda_stats %>%
+  left_join(cor_df, by = "Covariate") %>%
+  arrange(desc(abs(Correlation)))
+
+kable(eda_table, caption = "Training Set Summary Statistics and Correlation with Lung Cancer Risk (Sorted by |r|)")
+```
+
+## Correlations and Multicollinearity
+
+Examining the training set correlations reveals several patterns that directly inform our predictive modeling strategy.
+
+Dominant Smoking and Clinical Predictors: Cumulative smoking exposure (pack_years, $r = 0.828$), reduced lung function (fev1_x10, $r = -0.783$), elevated systemic inflammation (crp_level, $r = 0.776$), lower blood oxygen (oxygen_saturation, $r = -0.760$), smoking intensity (cigarettes_per_day, $r = 0.748$), and abnormal chest imaging (xray_abnormal, $r = 0.743$) exhibit the strongest linear associations with lung cancer risk.
+
+Moderate Symptom and History Signals: Smoking duration (smoking_years, $r = 0.716$), respiratory symptoms (shortness_of_breath, $r = 0.659$; chronic_cough, $r = 0.623$), smoker status (smoker, $r = 0.628$), and copd ($r = 0.621$) also show substantial positive associations.
+
+Collinearity Between Related Features: When expanding from our 8-variable inferential model to all 29 candidate predictors, we must account for strong internal collinearity. Specifically, `pack_years` is algebraically derived from `cigarettes_per_day` and `smoking_years` ($r > 0.81$ with both), and clinical biomarkers (fev1_x10, crp_level, and oxygen_saturation) correlate strongly with one another ($|r| > 0.83$). Using penalized regression (such as Lasso or Elastic Net) or stepwise AIC/BIC selection on the training set will help eliminate redundant predictors and stabilize coefficient estimates.
+
+Visual Exploration of All 29 Covariates
+
+To see distributional shapes and separation across risk groups, we visualized all 29 predictors stratified by `lung_cancer_risk` using faceted density plots for continuous/count variables and grouped proportion bar charts for binary and ordinal variables.
+
+```{r}
+#| fig-cap: "Training set distributions of continuous and count covariates stratified by lung cancer risk."
+#| fig-width: 11
+#| fig-height: 12
+#| warning: false
+#| message: false
+
+# Identify variables with > 5 unique values as continuous/count
+cont_vars <- names(train)[sapply(train, function(x) length(unique(x)) > 5)]
+cont_vars <- setdiff(cont_vars, "lung_cancer_risk")
+
+train %>%
+  dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
+  ggplot(aes(x = Value, fill = Risk, color = Risk)) +
+  geom_density(alpha = 0.35, linewidth = 0.6) +
+  facet_wrap(~ Covariate, scales = "free", ncol = 3) +
+  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
+  scale_color_manual(values = c("#4A777A", "#D95F02")) +
+  labs(
+    title = "Continuous & Count Covariate Distributions by Lung Cancer Risk",
+    x = NULL,
+    y = "Density",
+    fill = "Outcome",
+    color = "Outcome"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
+```
+
+```{r}
+#| fig-cap: "Training set class proportions across categorical covariates stratified by lung cancer risk."
+#| fig-width: 11
+#| fig-height: 12
+#| warning: false
+#| message: false
+
+# Identify variables with <= 5 unique values as binary/ordinal
+cat_vars <- names(train)[sapply(train, function(x) length(unique(x)) <= 5)]
+cat_vars <- setdiff(cat_vars, "lung_cancer_risk")
+
+train %>%
+  dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
+  count(Covariate, Category, Risk) %>%
+  group_by(Covariate, Risk) %>%
+  mutate(Prop = n / sum(n)) %>%
+  ggplot(aes(x = factor(Category), y = Prop, fill = Risk)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.7) +
+  facet_wrap(~ Covariate, scales = "free_x", ncol = 4) +
+  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
+  labs(
+    title = "Binary & Ordinal Covariate Proportions by Lung Cancer Risk",
+    x = "Category / Level",
+    y = "Percentage within Risk Group",
+    fill = "Outcome"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
+```
+
+## Predictive Model Development
+
+While our inferential model was restricted to hypothesis-driven covariates, our predictive model considers all 29 available predictors in the training set ($n = 4,250$). To optimize predictive performance and prevent overfitting, we employ a data-driven **Stepwise AIC** selection procedure (in both forward and backward directions) starting from the full model.
+
+```{r}
+#| warning: false
+#| message: false
+
+full_model <- glm(
+  lung_cancer_risk ~ ., 
+  data = train, 
+  family = "binomial"
+)
+
+predictive_step_model <- step(
+  full_model, 
+  direction = "both", 
+  trace = 0
+)
+```
+
+```{r}
+# this code snippet and the previous one are split up for code testing; the previous code snippet takes a while to run since it's training the predictive model, this snippet runs much quicker if you don't want to retrain every time when you want to look at different summary stats
+#| warning: false
+#| message: false
+
+summary(predictive_step_model)
+
+pred_summary_table <- tibble(
+  Model = "Predictive Model (Stepwise AIC)",
+  Predictors_Retained = length(coef(predictive_step_model)) - 1,
+  AIC = round(AIC(predictive_step_model), 2),
+  Residual_Deviance = round(deviance(predictive_step_model), 2),
+  Degrees_of_Freedom = df.residual(predictive_step_model)
+)
+
+knitr::kable(pred_summary_table, caption = "Summary Statistics for the Stepwise Predictive Model")
+
+selected_predictors <- setdiff(names(coef(predictive_step_model)), "(Intercept)")
+cat("Number of predictors selected:", length(selected_predictors), "\n")
+print(selected_predictors)
+```
+
+## Test Set Evaluation
+To assess how well our predictive model generalizes to unseen data, we evaluate its performance on our held-out test set ($n = 750$).
+
+```{r}
+#| fig-cap: "ROC Curve for the Stepwise Predictive Model evaluated on the test set."
+#| fig-width: 8
+#| fig-height: 6
+#| warning: false
+#| message: false
+
+# Generate predicted probabilities on the test set
+prob_step_test <- predict(predictive_step_model, newdata = test, type = "response")
+
+# Compute ROC and AUC
+roc_step <- roc(test$lung_cancer_risk, prob_step_test, quiet = TRUE)
+
+# Plot ROC curve
+plot(roc_step, col = "#D95F02", lwd = 2, main = "Stepwise Predictive Model - Test Set ROC Curve")
+legend("bottomright", 
+       legend = paste0("Stepwise Predictive Model (Test AUC = ", round(auc(roc_step), 3), ")"),
+       col = "#D95F02", lwd = 2, cex = 0.9)
+```
+Our predictive model essentially always correctly predicts whether an individual is at risk for lung cancer based on the 16 chosen covariates.
+
 # Discussion / Conclusion
 
 
@@ -277,6 +481,7 @@ Figure 7:
 # Appendix
 
 ```{r}
+#| echo: true
 # show that pack years = cigs_per_day/20 * smoking_yrs
 est_pack <- dat$cigarettes_per_day/20 * dat$smoking_years
 sum(abs(dat$pack_years - est_pack) > 1)
