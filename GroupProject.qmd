@@ -593,14 +593,16 @@ library(tidyverse)
 library(knitr)
 library(kableExtra)
 
-# create the inference model - age, gender, bmi are variables we are controlling for
+# create the inference model - age, gender, bmi are variables we are 
+#   controlling for
 infer <- glm(lung_cancer_risk ~ pack_years + air_pollution_index + radon_exposure
              + family_history_cancer + exercise_hours_per_week
              + age + gender + bmi, 
              data=dat, family="binomial")
              
 # check for multicollinearity
-kable(data.frame(VIF=vif(infer)), caption="Multicollinearity among the model predictors")
+kable(data.frame(VIF=vif(infer)), caption="Multicollinearity among the 
+      model predictors")
        
 # How close simulated data follows a uniform distribution
 sim_resids <- DHARMa::simulateResiduals(infer, plot = TRUE, cex=0.7)
@@ -612,7 +614,8 @@ DHARMa::testOutliers(sim_resids)
 # cook's distance plot
 plot(infer, which = 4)
 
-kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", "air_pollution_index", 
+kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", 
+                                "air_pollution_index", 
                           "radon_exposure", "family_history_cancer", "bmi", 
                           "exercise_hours_per_week", "lung_cancer_risk")], 
       caption="Potential outliers") |>
@@ -674,7 +677,8 @@ target_summary <- train %>%
   ) %>%
   dplyr::select(Status, Count = n, Proportion)
 
-kable(target_summary, caption = "Distribution of Lung Cancer Risk in the Training Set (n = 4,250)")
+kable(target_summary, caption = "Distribution of Lung Cancer Risk in 
+      the Training Set (n = 4,250)")
 
 eda_stats <- train %>%
   dplyr::select(-lung_cancer_risk) %>%
@@ -700,7 +704,8 @@ eda_table <- eda_stats %>%
   left_join(cor_df, by = "Covariate") %>%
   arrange(desc(abs(Correlation)))
 
-kable(eda_table, caption = "Training Set Summary Statistics and Correlation with Lung Cancer Risk (Sorted by |r|)")
+kable(eda_table, caption = "Training Set Summary Statistics and 
+      Correlation with Lung Cancer Risk (Sorted by |r|)")
 
 # Identify variables with > 5 unique values as continuous/count
 cont_vars <- names(train)[sapply(train, function(x) length(unique(x)) > 5)]
@@ -708,8 +713,10 @@ cont_vars <- setdiff(cont_vars, "lung_cancer_risk")
 
 train %>%
   dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
-  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
-  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = 
+                         c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", 
+               values_to = "Value") %>%
   ggplot(aes(x = Value, fill = Risk, color = Risk)) +
   geom_density(alpha = 0.35, linewidth = 0.6) +
   facet_wrap(~ Covariate, scales = "free", ncol = 3) +
@@ -735,8 +742,10 @@ cat_vars <- setdiff(cat_vars, "lung_cancer_risk")
 
 train %>%
   dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
-  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
-  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = 
+                         c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", 
+               values_to = "Category") %>%
   count(Covariate, Category, Risk) %>%
   group_by(Covariate, Risk) %>%
   mutate(Prop = n / sum(n)) %>%
@@ -780,22 +789,27 @@ pred_summary_table <- tibble(
   Degrees_of_Freedom = df.residual(predictive_step_model)
 )
 
-knitr::kable(pred_summary_table, caption = "Summary Statistics for the Stepwise Predictive Model")
+knitr::kable(pred_summary_table, caption = "Summary Statistics for the 
+             Stepwise Predictive Model")
 
-selected_predictors <- setdiff(names(coef(predictive_step_model)), "(Intercept)")
+selected_predictors <- setdiff(names(coef(predictive_step_model)),
+                               "(Intercept)")
 cat("Number of predictors selected:", length(selected_predictors), "\n")
 print(selected_predictors)
 
 # Generate predicted probabilities on the test set
-prob_step_test <- predict(predictive_step_model, newdata = test, type = "response")
+prob_step_test <- predict(predictive_step_model, newdata = test, 
+                          type = "response")
 
 # Compute ROC and AUC
 roc_step <- roc(test$lung_cancer_risk, prob_step_test, quiet = TRUE)
 
 # Plot ROC curve
-plot(roc_step, col = "#D95F02", lwd = 2, main = "Stepwise Predictive Model - Test Set ROC Curve")
+plot(roc_step, col = "#D95F02", lwd = 2, main = "Stepwise Predictive Model - 
+     Test Set ROC Curve")
 legend("bottomright", 
-       legend = paste0("Stepwise Predictive Model (Test AUC = ", round(auc(roc_step), 3), ")"),
+       legend = paste0("Stepwise Predictive Model (Test AUC = ", 
+                       round(auc(roc_step), 3), ")"),
        col = "#D95F02", lwd = 2, cex = 0.9)
 ```
 
