@@ -34,6 +34,7 @@ rm(list = ls())
 options(digits = 4, scipen = 999)
 set.seed(123)
 dat <- read.csv("lung_cancer.csv")
+library(knitr)
 library(DHARMa)
 library(car)
 library(pROC)
@@ -61,8 +62,6 @@ Therefore, with these covariates chosen for the hypothesis, we fit the following
 #| warning: false
 #| message: false
 
-# Do not show the output in this section! 
-#   Only run the code in order to plot assumption graphs
 # create the inference model - age, gender, bmi are variables we are controlling for
 infer <- glm(lung_cancer_risk ~ pack_years + air_pollution_index + radon_exposure
              + family_history_cancer + exercise_hours_per_week
@@ -74,11 +73,9 @@ Each covariate was carefully chosen for a specific reason to be included in the 
 
 The inference model we created makes certain assumptions in order to produce its interpretable values for each of the variables. The model's results become invalidated if these assumptions are not met, so we created a few plots to verify them. Because the response variable is binary, we use simulated residuals based off the inference model we fit to test our assumptions.
 
-Inference Model Assumptions and Diagnostics:
-
 ```{r}
 # check for multicollinearity
-vif(infer)
+kable(data.frame(VIF=vif(infer)), caption="Multicollinearity among the model predictors")
 ```
 
 The results above show the level of multicollinearity between the predictors used in the model. A value of 1 for all predictors would mean they are all independent of each other. In this case we only have one variable, pack years, which is above 1.5, while the rest stay very close to 0 which suggests that interactions and multicollinearity between these chosen predictors is very minimal.
@@ -106,6 +103,7 @@ plot(infer, which = 4)
 These two plots help discover potential outliers and influential points that should be examined more closely. The outlier test above came out to be significant but because our residuals contained less outliers than normal. This is shown by comparing the expected frequency of outliers to the observed frequency and in this case the observed frequency was less than what was expected. Therefore, there is no issue of having too many outliers among the simulated residuals. The plot to the right highlights 3 points with the highest cook's distance, which means they may be outliers and also have a large impact on how the model makes predictions. It is good practice to investigate these observations a bit closer, so we looked at the values for each of the predictors at those 3 observations: 698, 2936, and 4021.
 
 ```{r}
+#| fig-cap: "Potential outliers"
 dat[c(698, 2936, 4021), c("age", "gender", "pack_years", "air_pollution_index", 
                           "radon_exposure", "family_history_cancer", "bmi", 
                           "exercise_hours_per_week", "lung_cancer_risk")]
@@ -229,11 +227,52 @@ The figure above demonstrates some impressive results for our inference model. T
 
 # Discussion / Conclusion
 
+
+
 # References
 
 Data set source: https://www.kaggle.com/datasets/dhrubangtalukdar/lung-cancer-prediction-dataset?resource=download)
 
 # Figures / Tables
+
+Figure 1:
+```{r}
+
+```
+
+Figure 2: 
+```{r}
+
+```
+
+Figure 3: 
+```{r}
+
+```
+
+Figure 4: 
+```{r}
+
+```
+
+Figure 5:
+```{r}
+
+```
+
+Figure 6: 
+```{r}
+
+```
+
+Figure 7: 
+```{r}
+
+```
+
+
+
+
 
 # Appendix
 
