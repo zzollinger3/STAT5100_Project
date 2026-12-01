@@ -43,6 +43,7 @@ library(metrica)
 library(MASS)
 library(tidyverse)
 library(knitr)
+library(kableExtra)
 ```
 
 # Introduction
@@ -106,11 +107,11 @@ plot(infer, which = 4)
 These two plots help discover potential outliers and influential points that should be examined more closely. The outlier test above came out to be significant but because our residuals contained less outliers than normal. This is shown by comparing the expected frequency of outliers to the observed frequency and in this case the observed frequency was less than what was expected. Therefore, there is no issue of having too many outliers among the simulated residuals. The plot to the right highlights 3 points with the highest cook's distance, which means they may be outliers and also have a large impact on how the model makes predictions. It is good practice to investigate these observations a bit closer, so we looked at the values for each of the predictors at those 3 observations: 698, 2936, and 4021.
 
 ```{r}
-#| fig-cap: "Potential outliers"
-dat[c(698, 2936, 4021), c("age", "gender", "pack_years", "air_pollution_index", 
+kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", "air_pollution_index", 
                           "radon_exposure", "family_history_cancer", "bmi", 
-                          "exercise_hours_per_week", "lung_cancer_risk")]
-
+                          "exercise_hours_per_week", "lung_cancer_risk")], 
+      caption="Potential outliers") |>
+  kable_styling(font_size = 8)
 ```
 
 Point 698 doesn't appear too abnormal, while they are on the younger side, they have smoked for a while, been exposed to radon, and live in a place with a slightly higher than average air pollution index. Therefore, it is not too surprising or extreme that they are at risk for lung cancer. Observation 2936 seems to have been flagged because they have smoked the equivalent of one pack a day for 17 years and yet are not at lung cancer risk. However, we don't think this is justification enough to remove the data point because the air pollution index is below average and they have not been exposed to radon or have a family history of cancer. Finally, observation 4021 is of interest because despite living in a lower than average air pollution index and only having smoked the equivalent of a pack of cigarettes a day for 2 years, they are marked as having lung cancer risk. Due to their advanced age and their time smoking even though it is on the shorter end, it does not seem unreasonable for them to be at risk. Therefore, we have decided to keep all observations in the model and don't feel that the presence of any of these outliers have a very large impact on the model.
@@ -202,7 +203,7 @@ for (i in 1:length(prob)) {
   }
 }
 
-confusion_matrix(
+conf_mat <- confusion_matrix(
   obs = dat$lung_cancer_risk,
   pred = predicted,
   plot = TRUE,
@@ -212,6 +213,8 @@ confusion_matrix(
   metrics_list = c("accuracy", "specificity", "recall"),
   position_metrics = "bottom"
 )
+
+conf_mat
 
 ```
 
@@ -429,8 +432,11 @@ legend("bottomright",
 ```
 Our predictive model essentially always correctly predicts whether an individual is at risk for lung cancer based on the 16 chosen covariates.
 
-# Discussion / Conclusion
 
+# Discussion / Conclusion
+The results of the inference model adjusted our previous notions and hypothesis and thus opens up this field of study for much more research. Smoking is such an important predictor for any model related to lung cancer risk, so it would be interesting to see how well future models could do without their inclusion. 
+
+There were also some limitations for our study which should be understood. The dataset we used does not have the clearest documentation on how it was collected or potentially created. This makes it difficult to know how well the results may generalize to different populations as a whole. In addition, no causation can be concluded based off the research due to the observational nature of the study.
 
 
 # References
@@ -439,39 +445,134 @@ Data set source: https://www.kaggle.com/datasets/dhrubangtalukdar/lung-cancer-pr
 
 # Figures / Tables
 
+Table 1:
+```{r}
+kable(data.frame(VIF=vif(infer)), caption="Multicollinearity among the model predictors") |>
+  kable_styling() |>
+  row_spec(0, bold = TRUE)
+```
+
+Table 2: 
+```{r}
+kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", "air_pollution_index", 
+                          "radon_exposure", "family_history_cancer", "bmi", 
+                          "exercise_hours_per_week", "lung_cancer_risk")], 
+      caption="Potential outliers") |>
+  kable_styling() |>
+  row_spec(0, bold = TRUE)
+  font_size = 8
+```
+
+Table 3: 
+```{r}
+kable(target_summary, caption = "Distribution of Lung Cancer Risk in the Training Set (n = 4,250)") |>
+  kable_styling() |>
+  row_spec(0, bold = TRUE)
+```
+
+Table 4: 
+```{r}
+kable(eda_table, caption = "Training Set Summary Statistics and Correlation with Lung Cancer Risk (Sorted by |r|)") |>
+  kable_styling() |>
+  row_spec(0, bold = TRUE)
+```
+
+Table 5:
+```{r}
+kable(pred_summary_table, caption = "Summary Statistics for the Stepwise Predictive Model") |>
+  kable_styling() |>
+  row_spec(0, bold = TRUE)
+```
+
+
 Figure 1:
 ```{r}
-
+DHARMa::simulateResiduals(infer, plot = TRUE, cex=0.7)
 ```
 
 Figure 2: 
 ```{r}
-
+par(mfrow=c(1,2))
+DHARMa::testOutliers(sim_resids)
+plot(infer, which = 4)
 ```
 
 Figure 3: 
 ```{r}
-
+roc(dat$lung_cancer_risk ~ prob, plot = TRUE, print.auc = TRUE)
 ```
 
 Figure 4: 
 ```{r}
-
+conf_mat
 ```
 
 Figure 5:
 ```{r}
+#| fig-width: 11
+#| fig-height: 12
 
+train %>%
+  dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
+  ggplot(aes(x = Value, fill = Risk, color = Risk)) +
+  geom_density(alpha = 0.35, linewidth = 0.6) +
+  facet_wrap(~ Covariate, scales = "free", ncol = 3) +
+  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
+  scale_color_manual(values = c("#4A777A", "#D95F02")) +
+  labs(
+    title = "Continuous & Count Covariate Distributions by Lung Cancer Risk",
+    x = NULL,
+    y = "Density",
+    fill = "Outcome",
+    color = "Outcome"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
 ```
 
 Figure 6: 
 ```{r}
+#| fig-width: 11
+#| fig-height: 12
 
+train %>%
+  dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
+  count(Covariate, Category, Risk) %>%
+  group_by(Covariate, Risk) %>%
+  mutate(Prop = n / sum(n)) %>%
+  ggplot(aes(x = factor(Category), y = Prop, fill = Risk)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.7) +
+  facet_wrap(~ Covariate, scales = "free_x", ncol = 4) +
+  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
+  labs(
+    title = "Binary & Ordinal Covariate Proportions by Lung Cancer Risk",
+    x = "Category / Level",
+    y = "Percentage within Risk Group",
+    fill = "Outcome"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
 ```
 
 Figure 7: 
 ```{r}
-
+plot(roc_step, col = "#D95F02", lwd = 2, main = "Stepwise Predictive Model - Test Set ROC Curve")
+legend("bottomright", 
+       legend = paste0("Stepwise Predictive Model (Test AUC = ", round(auc(roc_step), 3), ")"),
+       col = "#D95F02", lwd = 2, cex = 0.9)
 ```
 
 
