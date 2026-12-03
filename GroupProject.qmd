@@ -15,6 +15,7 @@ format:
     number-sections: false
     fontsize: 12pt
     linestretch: 1.15
+    code-overflow: wrap
     colorlinks: true
 execute:
   echo: false
@@ -31,7 +32,7 @@ editor: source
 # Code setup
 
 rm(list = ls())
-options(digits = 4, scipen = 999)
+options(digits = 4, scipen = 999, width = 70)
 set.seed(123)
 dat <- read.csv("lung_cancer.csv")
 library(knitr)
@@ -50,7 +51,7 @@ library(kableExtra)
 
 Lung Cancer is the leading cause of cancer related death in the United States, accounting for about 1 out of every 5 cancer deaths in the country. This is driven by many factors, including various behavioral, environmental, and genetic risk factors. Identifying which specific factors most strongly elevate the risk of lung cancer is essential for identifying those who are most likely to develop lung cancer. In this study, we analyze a clinical and lifestyle dataset of 5,000 individuals to evaluate the driving factors of lung cancer risk and the predictive accuracy of these factors. Specifically we aim to answer this question: What demographic, lifestyle, environmental, and clinical features are most relevant in predicting lung cancer risk? Finding an answer to this question in our study could help add to the current research and understanding on this topic. This can help individuals understand what factors in their lives may place them at higher risk for lung cancer. It could also help healthcare professionals more effectively flag patients with lung cancer risk. They would then be able to test them for lung cancer before it has time to develop and become severe, thus improving the quality of life of those patients.
 
-To answer this question, we will fit two distinct models. First, we will build an inferential logistic regression model using the covariates we hypothesize will drive higher lung cancer risk. After this first model is evaluated, we will construct a predictive model using data-driven model selection and evaluate it using both cross-validation and a test set.
+To answer this question, we will fit two distinct models. First, we will build an inferential logistic regression model using the covariates we hypothesize will drive higher lung cancer risk. After this first model is evaluated, we will construct a predictive model using data-driven model selection and evaluate it using a held-out test set.
 
 # Methods
 
@@ -107,11 +108,14 @@ plot(infer, which = 4)
 These two plots help discover potential outliers and influential points that should be examined more closely. The outlier test above came out to be significant but because our residuals contained less outliers than normal. This is shown by comparing the expected frequency of outliers to the observed frequency and in this case the observed frequency was less than what was expected. Therefore, there is no issue of having too many outliers among the simulated residuals. The plot to the right highlights 3 points with the highest cook's distance, which means they may be outliers and also have a large impact on how the model makes predictions. It is good practice to investigate these observations a bit closer, so we looked at the values for each of the predictors at those 3 observations: 698, 2936, and 4021.
 
 ```{r}
-kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", "air_pollution_index", 
+kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", 
+                                "air_pollution_index", 
                           "radon_exposure", "family_history_cancer", "bmi", 
                           "exercise_hours_per_week", "lung_cancer_risk")], 
-      caption="Potential outliers") |>
-  kable_styling(font_size = 7)
+      caption="Potential outliers", col.names = linebreak(c(". age", "gender", 
+                          "pack years", "air pollution index", "radon exposure",
+                          "family history cancer", "bmi", "exercise hours per week", 
+                          "lung cancer risk")))
 ```
 
 Point 698 doesn't appear too abnormal, while they are on the younger side, they have smoked for a while, been exposed to radon, and live in a place with a slightly higher than average air pollution index. Therefore, it is not too surprising or extreme that they are at risk for lung cancer. Observation 2936 seems to have been flagged because they have smoked the equivalent of one pack a day for 17 years and yet are not at lung cancer risk. However, we don't think this is justification enough to remove the data point because the air pollution index is below average and they have not been exposed to radon or have a family history of cancer. Finally, observation 4021 is of interest because despite living in a lower than average air pollution index and only having smoked the equivalent of a pack of cigarettes a day for 2 years, they are marked as having lung cancer risk. Due to their advanced age and their time smoking even though it is on the shorter end, it does not seem unreasonable for them to be at risk. Therefore, we have decided to keep all observations in the model and don't feel that the presence of any of these outliers have a very large impact on the model.
@@ -142,9 +146,8 @@ The linear predictor $\eta_i$ is unconstrained and can take any real value.
 
 For logistic regression, the logit link connects $\pi_i$ to the linear predictor $\eta_i$:
 
-<<<<<<< HEAD
 $$g(\pi_i) = \log\left(\frac{\pi_i}{1-\pi_i}\right) = \eta_i$$
-=======
+
 $$
 g(\pi_i) = \log\left(\frac{\pi_i}{1-\pi_i}\right) = \eta_i
 $$
@@ -520,7 +523,7 @@ roc_step <- roc(test$lung_cancer_risk, prob_step_test, quiet = TRUE)
 # Plot ROC curve
 plot(roc_step, col = "#D95F02", lwd = 2, main = "Stepwise Predictive Model - Test Set ROC Curve")
 legend("bottomright", 
-       legend = paste0("Stepwise Predictive Model (Test AUC = ", round(auc(roc_step), 3), ")"),
+       legend = paste0("Stepwise Predictive Model (Test AUC = ", round(auc(roc_step), 4), ")"),
        col = "#D95F02", lwd = 2, cex = 0.9)
 ```
 
@@ -544,7 +547,7 @@ confusion_matrix(
   position_metrics = "bottom"
 )
 ```
-As shown in the confusion matrix above, the predictive model generalizes reliably to unseen observations, achieving an overall test-set accuracy of `r round(mean(predicted_test == test$lung_cancer_risk) * 100, 2)`%, a sensitivity (recall) of `r round(sum(predicted_test == 1 & test$lung_cancer_risk == 1) / sum(test$lung_cancer_risk == 1) * 100, 2)`%, and a specificity of `r round(sum(predicted_test == 0 & test$lung_cancer_risk == 0) / sum(test$lung_cancer_risk == 0) * 100, 2)`%. Compared to the inference model—which had lower sensitivity (91%) than specificity (97%)—adding clinical factors and symptoms substantially reduces false negatives, allowing the predictive model to correctly identify almost all at-risk patients in the held-out test sample while keeping false positives minimal.
+As shown in the confusion matrix above, the predictive model generalizes reliably to unseen observations, achieving an overall test-set accuracy of `r round(mean(predicted_test == test$lung_cancer_risk) * 100, 2)`%, a sensitivity (recall) of `r round(sum(predicted_test == 1 & test$lung_cancer_risk == 1) / sum(test$lung_cancer_risk == 1) * 100, 2)`%, and a specificity of `r round(sum(predicted_test == 0 & test$lung_cancer_risk == 0) / sum(test$lung_cancer_risk == 0) * 100, 2)`%. Compared to the inference model, which had lower sensitivity (91%) than specificity (97%), adding clinical factors and symptoms substantially reduces false negatives, so the predictive model correctly identifies almost all at-risk patients in the held-out test sample while keeping false positives minimal. We originally planned to additionally use cross validation to tune the model parameters to potentially get better performance, but ultimately decided it was unnecessary as the model performed extremely well without it.
 
 
 # Discussion / Conclusion
@@ -560,7 +563,7 @@ There were also some limitations for our study which should be understood. The d
 
 Data set source: https://www.kaggle.com/datasets/dhrubangtalukdar/lung-cancer-prediction-dataset?resource=download)
 
-# Figures / Tables
+# Appendix of Figures and Tables
 
 Table 1: Multicollinearity among the model predictors
 ```{r}
@@ -569,11 +572,14 @@ kable(data.frame(VIF=vif(infer)), caption=NULL)
 
 Table 2: Potential outliers
 ```{r}
-kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", "air_pollution_index", 
+kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", 
+                                "air_pollution_index", 
                           "radon_exposure", "family_history_cancer", "bmi", 
                           "exercise_hours_per_week", "lung_cancer_risk")], 
-      caption=NULL) |>
-  kable_styling(font_size = 7)
+      caption="Potential outliers", col.names = linebreak(c(". age", "gender", 
+                          "pack years", "air pollution index", "radon exposure",
+                          "family history cancer", "bmi", "exercise hours per week", 
+                          "lung cancer risk")))
 ```
 
 Table 3: Distribution of Lung Cancer Risk in the Training Set (n = 4,250)
@@ -681,7 +687,7 @@ Figure 7:
 
 plot(roc_step, col = "#D95F02", lwd = 2, main = "Stepwise Predictive Model - Test Set ROC Curve")
 legend("bottomright", 
-       legend = paste0("Stepwise Predictive Model (Test AUC = ", round(auc(roc_step), 3), ")"),
+       legend = paste0("Stepwise Predictive Model (Test AUC = ", round(auc(roc_step), 4), ")"),
        col = "#D95F02", lwd = 2, cex = 0.9)
 ```
 
@@ -734,8 +740,10 @@ kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years",
                                 "air_pollution_index", 
                           "radon_exposure", "family_history_cancer", "bmi", 
                           "exercise_hours_per_week", "lung_cancer_risk")], 
-      caption="Potential outliers") |>
-  kable_styling(font_size = 8)
+      caption="Potential outliers", col.names = linebreak(c(". age", "gender", 
+                          "pack years", "air pollution index", "radon exposure",
+                          "family history cancer", "bmi", "exercise hours per week", 
+                          "lung cancer risk")))
 
 summary(infer)
 
@@ -927,7 +935,6 @@ legend("bottomright",
        legend = paste0("Stepwise Predictive Model (Test AUC = ", 
                        round(auc(roc_step), 3), ")"),
        col = "#D95F02", lwd = 2, cex = 0.9)
->>>>>>> a6bde8380773355ef25617f7f038b8e9282b3557
 ```
 
 
