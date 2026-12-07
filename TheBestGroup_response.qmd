@@ -1,0 +1,39 @@
+---
+title: "The Best Group Response to Peer Reviews"
+author: "Glenn Butterfield, Jonah Stringfellow, Zack Zollinger"
+subtitle: "STAT 5100/6100 Final Project"
+date: today
+format:
+  pdf:
+    include-in-header:
+      text: |
+        \usepackage{lineno}
+    include-before-body:
+      text: |
+        \linenumbers
+    toc: false
+    number-sections: false
+    fontsize: 12pt
+    linestretch: 1.15
+    code-overflow: wrap
+    colorlinks: true
+execute:
+  echo: false
+  warning: false
+  message: false
+  error: false
+  cache: false
+editor: source
+---
+
+Response to "Anonymous at Thu Dec 3, 2026 6:27pm"
+
+
+
+
+
+
+
+
+
+
