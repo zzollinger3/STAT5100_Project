@@ -26,11 +26,36 @@ execute:
 editor: source
 ---
 
+`Reviewers' Comments`
+
+Authors' Responses
+
+
 Response to "Anonymous at Thu Dec 3, 2026 6:27pm"
 
+`One improvement I would suggest is cleaning up the methods section a little to be more streamlined. The way Dr. Carter explained to our group is that methods should essentially be what someone would want to read if they were trying to replicate the experiment on their own, so for example mentioning something like "we assessed multicollinearity by checking each variable's VIF" without showing actual tables and output, as that would follow in results (also, line 67 says the VIF's "stay very close to 0", I think that's intended to be 1?)`
+
+For the overall structure of the methods section, we have made appropriate updates to ensure that the results stay clearly separate from the methods. This made the methods section only include what is necessary for someone to replicate our study. We have also implemented the suggested change of removing the tables and figures from the methods section, including the VIF table mentioned, and placing that in the results section for a smoother flow.
+
+We have also made the small revision to the sentence about multicollinearity being close to 0, where it should say close to 1.
+
+- Original - "stay very close to 0 which suggests that interactions and multicollinearity..."
+
+- Revised - "stay very close to 1 which suggests that interactions and multicollinearity..."
 
 
+`Similar to that, I think there are a few things that really don't need mentioning at all, for example on line 129 I don't think you necessarily need to start outlining each part of a GLM model, I think space would be better spent explaining how it relates to your project specifically rather than a general explanation of GLM models as a whole.`
 
+We feel that the inclusion of the explanation of GLMs shows the depth of understanding that we have on the subject and may be helpful for some readers to get a more general idea of the methods we are about to implement. Therefore, we have decided to keep this portion of the paper. 
+
+
+`The paper otherwise flows nicely from point to point; it was pretty clear to understand, and I liked how you explained some difficult concepts after defining them (Line 116 does this well IMO). My last suggestion would be to go through your paper once more through the eyes of a non-stats major and highlight some terms that may have been used without explanation and either simplify them down (ex, line 268's "data leakage" concept) or like I said above just define it before analysis before you explain the results themselves.`
+
+We took this advice to ensure that we explain any concepts that may be unfamiliar for readers without a statistical background. Here is our revised version for the explanation of data leakage.  
+
+- Original - "To prevent data leakage and ensure our 15% test set ($n = 750$) provides an unbiased evaluation of out-of-sample predictive performance, all exploratory data analysis (EDA) was conducted strictly on the 85% training partition ($n = 4,250$). This practice protects against data leakage where a model's predictive performance is overly optimistic by having access to some of the data used for validation, in this case the 15% of data held out for our testing."
+
+- Revised - "To ensure our 15% test set ($n = 750$) provides an unbiased evaluation of out-of-sample predictive performance, all exploratory data analysis (EDA) was conducted strictly on the 85% training partition ($n = 4,250$). This practice protects against data leakage where a model's predictive performance is overly optimistic by having access to some of the data used for validation, in this case the 15% of data held out for our testing."
 
 
 

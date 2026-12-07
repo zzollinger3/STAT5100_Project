@@ -83,7 +83,7 @@ The inference model we created makes certain assumptions in order to produce its
 kable(data.frame(VIF=vif(infer)), caption="Multicollinearity among the model predictors")
 ```
 
-The results above show the level of multicollinearity between the predictors used in the model. A value of 1 for all predictors would mean they are all independent of each other. In this case we only have one variable, pack years, which is above 1.5, while the rest stay very close to 0 which suggests that interactions and multicollinearity between these chosen predictors is very minimal.
+The results above show the level of multicollinearity between the predictors used in the model. A value of 1 for all predictors would mean they are all independent of each other. In this case we only have one variable, pack years, which is above 1.5, while the rest stay very close to 1 which suggests that interactions and multicollinearity between these chosen predictors is very minimal.
 
 ```{r}
 #| fig-cap: "QQ Plot tests if simulated residuals follow a uniform distribution (left). Residuals vs Predicted shows relationship between simulated residual values and their predicted values (right)"
@@ -148,84 +148,9 @@ For logistic regression, the logit link connects $\pi_i$ to the linear predictor
 
 $$g(\pi_i) = \log\left(\frac{\pi_i}{1-\pi_i}\right) = \eta_i$$
 
-$$
-g(\pi_i) = \log\left(\frac{\pi_i}{1-\pi_i}\right) = \eta_i
-$$
+## Predictive Model Data Analysis (Training Set)
 
-# Results
-
-The results from our inference model show that each covariate of interest and the variables we were controlling for, were found to be statistically significant at the significance level of $\alpha=0.05$, except for gender. This demonstrates that we had a good understanding of what data about a person would be useful for determining their lung cancer risk. 
-
-```{r}
-#| warning: false
-#| message: false
-
-summary(infer)
-
-# convert coefficients and CI from log odds to odds for better interpretability
-exp(coef(infer))
-exp(confint(infer, parm=c("pack_years", "air_pollution_index", "radon_exposure",
-            "family_history_cancer", "exercise_hours_per_week"), level=0.95))
-
-# proportion reduction in deviance compared to intercept only(null) model
-nullDev <- 5610
-residDev <- 911
-R2 <- 1 - residDev/nullDev
-
-cat("Psuedo R Squared:", R2)
-
-```
-
-Additionally, we correctly hypothesized that smoking in pack years, air pollution, radon exposure, and a family history of cancer would have a positive relation to lung cancer risk, and that exercise hours would have a negative relation. Because this is a logistic regression model, the original coefficient estimates for each predictor give the log-odds of lung cancer risk. Therefore, to make the results easier to interpret, we exponentiated each coefficient. That allows us to say that for a one unit increase for any given predictor, the odds of lung cancer risk is multiplied by that coefficient's estimate. For our smoking in pack years variable that would mean that for every additional pack year a person has smoked, the odds of that person having lung cancer risk increases by a factor of 1.92. 
-
-However, despite correctly understanding the direction that each covariate would affect lung cancer risk. the magnitudes of the predictors' coefficients were different than what we had previously suspected. We had assumed that the smoking covariate would have the increase the odds of lung cancer the most, followed by air pollution, radon exposure, and finally a family history of cancer. The covariate that increased the odds of lung cancer the most for this dataset was actually a family history of cancer with a odds multiplier of about 5.67 followed by radon exposure with an estimate of 3.23, then smoking in pack years at 1.92, and finally air pollution at 1.05. These are all the adjusted estimates that are interpreted as the factor multiplied to the odds of being at risk for lung cancer given a one unit increase in the corresponding predictor. It is important to note the variables of radon exposure and family history of cancer have extremely wide confidence intervals. Since they are both binary variables, when we interpret a one unit increase in them, that essentially moves it from a "no" to "yes" for those variables which is a big difference. Conversely, pack years and the air pollution index have smaller estimates for the factor by which they increase the odds of lung cancer risk, but their confidence intervals are much tighter. Also, since they are continuous variables, the increased odds of lung cancer risk would compound by increasing by multiple pack years or several air pollution indices. Exercise hours per week is similar to the pack years and air pollution variables since it is continuous, but it is the one variable of interest associated with a decrease in lung cancer risk. For every extra hour of exercise per week, the odds of lung cancer risk is expected to decrease by a factor of about 0.75, and its confidence interval is not very wide. 
-
-The other result shown here for the inference model was the Pseudo R Squared value of 0.8376. This value makes a comparison between a model that uses only the intercept (null model) and the model we fit. It tells us that our model reduces the deviance by about 84% compared to using none of the included predictors. Therefore, while not a perfect model, our included predictors improve the model's ability to understand when an observation will have a higher probability of lung cancer risk or not. 
-
-Another important method of determining the effectiveness of our inference model is through its area under the curve(AUC). Because the response variable of lung cancer risk is binary, each observation will be given a predicted probability and then based on the probability be classified as yes or no for lung cancer risk. The AUC represents the probability that a the model will rank a randomly chosen positive observation (has lung cancer risk) above a randomly selected negative observation, by only using the covariates included in the model. 
-
-```{r}
-#| fig-cap: "Area under the curve (AUC) representing the proportion of observations classified correctly as yes or no for lung cancer risk"
-# the fitted values of the model
-prob <- fitted(infer)
-
-roc(dat$lung_cancer_risk ~ prob, plot = TRUE, print.auc = TRUE)
-
-```
-
-Our model achieved a 0.993 AUC, which is extremely accurate and represents the power of our chosen predictors to distinguish between observations with and without lung cancer risk. 
-
-In addition to the area under the curve, accuracy, sensitivity, and specificity are important metrics for our model. Accuracy is the proportion of correctly classified observations out of all the observations in the data set. The sensitivity, or recall, of our model refers to the proportion of observations that the model predicted had lung cancer risk out of all the observations with lung cancer risk. In other words, it is the true positives divided by the sum of the true positives and false negatives. The specificity of our model is the proportion of observations that the model placed as not having lung cancer risk out of all the observations without lung cancer risk. This is the true negative classifications divided by the sum of the true negatives and false positives. The figure below details the true positives, false positives, true negatives, and false negatives in a confusion matrix to show the accuracy of our model. As this is an inference model, we decided to make the prediction threshold 0.5 to avoid reporting an overly confident model after optimizing for the best threshold. This means that any observation that the model predicts a probability of having lung cancer risk greater than or equal to 0.5, it will classify it as having lung cancer risk. 
-
-```{r}
-#| fig-cap: "Confusion matrix displaying the classification results of the inference model"
-predicted <- c()
-for (i in 1:length(prob)) {
-  if (prob[i] >= 0.5) {
-    predicted <- c(predicted, 1) # classify as having lung cancer risk
-  }
-  else {
-    predicted <- c(predicted, 0) # classify as no risk
-  }
-}
-
-conf_mat <- confusion_matrix(
-  obs = dat$lung_cancer_risk,
-  pred = predicted,
-  plot = TRUE,
-  unit = "count",
-  colors = c(low = "#E9FBF6", high ="#00796B"),
-  print_metrics = TRUE,
-  metrics_list = c("accuracy", "specificity", "recall"),
-  position_metrics = "bottom"
-)
-
-conf_mat
-
-```
-
-The figure above demonstrates some impressive results for our inference model. The accuracy means that the model correctly classified 96% of all the observations in the data set. The recall or sensitivity was a bit lower at 0.91, meaning that 91% of the observations with lung cancer risk were correctly identified. And the specificity means that 97% of the observations without lung cancer risk were correctly identified. This means that the model, on this data, is better at detecting observations without lung cancer risk than those with risk. Changing the threshold that the model uses for classification would allow the model to perform better in either sensitivity or specificity while slowly getting worse in the other. This could be helpful for potential applications of this or similar models. For example, if the goal was to maximize the number of patients correctly identified as having lung cancer risk, you could change the threshold to increase the sensitivity of the model, but it would come with the consequence of more false positives. 
->>>>>>> a6bde8380773355ef25617f7f038b8e9282b3557
+To ensure our 15% test set ($n = 750$) provides an unbiased evaluation of out-of-sample predictive performance, all exploratory data analysis (EDA) was conducted strictly on the 85% training partition ($n = 4,250$). This practice protects against data leakage where a model's predictive performance is overly optimistic by having access to some of the data used for validation, in this case the 15% of data held out for our testing.
 
 ```{r}
 n <- nrow(dat)
@@ -234,13 +159,7 @@ train_ids <- sample.int(n, size = floor(0.85 * n))
 train <- dat[train_ids, ]
 trainTarget <- train$lung_cancer_risk
 test <- dat[-train_ids, ]
-```
 
-## Predictive Model Data Analysis (Training Set)
-
-To prevent data leakage and ensure our 15% test set ($n = 750$) provides an unbiased evaluation of out-of-sample predictive performance, all exploratory data analysis (EDA) was conducted strictly on the 85% training partition ($n = 4,250$).
-
-```{r}
 target_summary <- train %>%
   count(lung_cancer_risk) %>%
   mutate(
@@ -311,7 +230,7 @@ To see distributional shapes and separation across risk groups, we visualized al
 cont_vars <- names(train)[sapply(train, function(x) length(unique(x)) > 5)]
 cont_vars <- setdiff(cont_vars, "lung_cancer_risk")
 
-train %>%
+cont_dist <- train %>%
   dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
   mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
   pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
@@ -333,6 +252,7 @@ train %>%
     strip.text = element_text(face = "bold"),
     panel.grid.minor = element_blank()
   )
+cont_dist
 ```
 
 ```{r}
@@ -346,7 +266,7 @@ train %>%
 cat_vars <- names(train)[sapply(train, function(x) length(unique(x)) <= 5)]
 cat_vars <- setdiff(cat_vars, "lung_cancer_risk")
 
-train %>%
+cat_dist <- train %>%
   dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
   mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
   pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
@@ -370,6 +290,8 @@ train %>%
     strip.text = element_text(face = "bold"),
     panel.grid.minor = element_blank()
   )
+
+cat_dist
 ```
 
 ## Predictive Model Development
@@ -417,6 +339,8 @@ print(selected_predictors)
 
 # Results
 
+## Inference Model Results
+
 The results from our inference model show that each covariate of interest and the variables we were controlling for, were found to be statistically significant at the significance level of $\alpha=0.05$, except for gender. This demonstrates that we had a good understanding of what data about a person would be useful for determining their lung cancer risk.
 
 ```{r}
@@ -441,7 +365,7 @@ cat("Psuedo R Squared:", R2)
 
 Additionally, we correctly hypothesized that smoking in pack years, air pollution, radon exposure, and a family history of cancer would have a positive relation to lung cancer risk, and that exercise hours would have a negative relation. Because this is a logistic regression model, the original coefficient estimates for each predictor give the log-odds of lung cancer risk. Therefore, to make the results easier to interpret, we exponentiated each coefficient. That allows us to say that for a one unit increase for any given predictor, the odds of lung cancer risk is multiplied by that coefficient's estimate. For our smoking in pack years variable that would mean that for every additional pack year a person has smoked, the odds of that person having lung cancer risk increases by a factor of 1.92.
 
-However, despite correctly understanding the direction that each covariate would affect lung cancer risk. the magnitudes of the predictors' coefficients were different than what we had previously suspected. We had assumed that the smoking covariate would have the increase the odds of lung cancer the most, followed by air pollution, radon exposure, and finally a family history of cancer. The covariate that increased the odds of lung cancer the most for this dataset was actually a family history of cancer with a odds multiplier of about 5.67 followed by radon exposure with an estimate of 3.23, then smoking in pack years at 1.92, and finally air pollution at 1.05. These are all the adjusted estimates that are interpreted as the factor multiplied to the odds of being at risk for lung cancer given a one unit increase in the corresponding predictor. It is important to note the variables of radon exposure and family history of cancer have extremely wide confidence intervals. Since they are both binary variables, when we interpret a one unit increase in them, that essentially moves it from a "no" to "yes" for those variables which is a big difference. Conversely, pack years and the air pollution index have smaller estimates for the factor by which they increase the odds of lung cancer risk, but their confidence intervals are much tighter. Also, since they are continuous variables, the increased odds of lung cancer risk would compound by increasing by multiple pack years or several air pollution indices. Exercise hours per week is similar to the pack years and air pollution variables since it is continuous, but it is the one variable of interest associated with a decrease in lung cancer risk. For every extra hour of exercise per week, the odds of lung cancer risk is expected to decrease by a factor of about 0.75, and its confidence interval is not very wide.
+However, despite correctly understanding the direction that each covariate would affect lung cancer risk, the magnitudes of the predictors' coefficients were different than what we had previously suspected. We had assumed that the smoking covariate would have the increase the odds of lung cancer the most, followed by air pollution, radon exposure, and finally a family history of cancer. The covariate that increased the odds of lung cancer the most for this dataset was actually a family history of cancer with a odds multiplier of about 5.67 followed by radon exposure with an estimate of 3.23, then smoking in pack years at 1.92, and finally air pollution at 1.05. These are all the adjusted estimates that are interpreted as the factor multiplied to the odds of being at risk for lung cancer given a one unit increase in the corresponding predictor. It is important to note the variables of radon exposure and family history of cancer have extremely wide confidence intervals. Since they are both binary variables, when we interpret a one unit increase in them, that essentially moves it from a "no" to "yes" for those variables which is a big difference. Conversely, pack years and the air pollution index have smaller estimates for the factor by which they increase the odds of lung cancer risk, but their confidence intervals are much tighter. Also, since they are continuous variables, the increased odds of lung cancer risk would compound by increasing by multiple pack years or several air pollution indices. Exercise hours per week is similar to the pack years and air pollution variables since it is continuous, but it is the one variable of interest associated with a decrease in lung cancer risk. For every extra hour of exercise per week, the odds of lung cancer risk is expected to decrease by a factor of about 0.75, and its confidence interval is not very wide.
 
 The other result shown here for the inference model was the Pseudo R Squared value of 0.8376. This value makes a comparison between a model that uses only the intercept (null model) and the model we fit. It tells us that our model reduces the deviance by about 84% compared to using none of the included predictors. Therefore, while not a perfect model, our included predictors improve the model's ability to understand when an observation will have a higher probability of lung cancer risk or not.
 
@@ -536,7 +460,7 @@ On the untouched test set, the stepwise predictive model achieved an AUC of `r r
 
 predicted_test <- ifelse(prob_step_test >= 0.5, 1, 0)
 
-confusion_matrix(
+conf_mat <- confusion_matrix(
   obs = test$lung_cancer_risk,
   pred = predicted_test,
   plot = TRUE,
@@ -626,28 +550,7 @@ Figure 5:
 #| fig-width: 11
 #| fig-height: 12
 
-train %>%
-  dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
-  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
-  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
-  ggplot(aes(x = Value, fill = Risk, color = Risk)) +
-  geom_density(alpha = 0.35, linewidth = 0.6) +
-  facet_wrap(~ Covariate, scales = "free", ncol = 3) +
-  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
-  scale_color_manual(values = c("#4A777A", "#D95F02")) +
-  labs(
-    title = "Continuous & Count Covariate Distributions by Lung Cancer Risk",
-    x = NULL,
-    y = "Density",
-    fill = "Outcome",
-    color = "Outcome"
-  ) +
-  theme_minimal(base_size = 18) +
-  theme(
-    legend.position = "top",
-    strip.text = element_text(face = "bold"),
-    panel.grid.minor = element_blank()
-  )
+cont_dist
 ```
 
 Figure 6: 
@@ -655,30 +558,7 @@ Figure 6:
 #| fig-width: 11
 #| fig-height: 12
 
-train %>%
-  dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
-  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
-  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
-  count(Covariate, Category, Risk) %>%
-  group_by(Covariate, Risk) %>%
-  mutate(Prop = n / sum(n)) %>%
-  ggplot(aes(x = factor(Category), y = Prop, fill = Risk)) +
-  geom_col(position = position_dodge(width = 0.75), width = 0.7) +
-  facet_wrap(~ Covariate, scales = "free_x", ncol = 4) +
-  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
-  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
-  labs(
-    title = "Binary & Ordinal Covariate Proportions by Lung Cancer Risk",
-    x = "Category / Level",
-    y = "Percentage within Risk Group",
-    fill = "Outcome"
-  ) +
-  theme_minimal(base_size = 18) +
-  theme(
-    legend.position = "top",
-    strip.text = element_text(face = "bold"),
-    panel.grid.minor = element_blank()
-  )
+cat_dist
 ```
 
 Figure 7: 
