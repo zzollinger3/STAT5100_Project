@@ -76,49 +76,11 @@ infer <- glm(lung_cancer_risk ~ pack_years + air_pollution_index + radon_exposur
 
 Each covariate was carefully chosen for a specific reason to be included in the model. The known health impacts of smoking and air pollution made them clear choices for this model as a way of validating extensive research on this topic. Radon exposure was another covariate that we assumed would have a clear positive correlation with lung cancer risk since it's a radioactive gas. Exercise is known to have various health benefits and therefore was one of the few variables in this data set that we thought had the potential of having a negative correlation with lung cancer risk, so we wanted to include it to see its relationship. We know that having a family history of some cancer types can be a key indicator for risk, so we included this covariate to determine if lung cancer has a similar relationship.
 
-The inference model we created makes certain assumptions in order to produce its interpretable values for each of the variables. The model's results become invalidated if these assumptions are not met, so we created a few plots to verify them. Because the response variable is binary, we use simulated residuals based off the inference model we fit to test our assumptions.
+The inference model we created makes certain assumptions in order to produce its interpretable values for each of the variables. The model's results become invalidated if these assumptions are not met, so we did specific statistical tests to verify them. Because the response variable is binary, we used the DHARMa package in R to simulate residuals based off the inference model we fit to test our assumptions and identify potential issues.
 
-```{r}
-# check for multicollinearity
-kable(data.frame(VIF=vif(infer)), caption="Multicollinearity among the model predictors")
-```
+We examined multicollinearity among the predictors by calculating the Variance Inflation Factors (VIF) for each to determine if any of the predictors are highly correlated with each other. While highly correlated variables do not hurt the predictive power of the model, it can make the coefficient estimates of each covariate more unstable with much wider confidence intervals. We also evaluated the distribution of the simulated residuals to ensure they closely follow a uniform distribution using a quantile-quantile (QQ) plot. We also used a plot of simulated residuals against predicted values to highlight if our model appropriately fits our data or is missing some needed complexity. 
 
-The results above show the level of multicollinearity between the predictors used in the model. A value of 1 for all predictors would mean they are all independent of each other. In this case we only have one variable, pack years, which is above 1.5, while the rest stay very close to 1 which suggests that interactions and multicollinearity between these chosen predictors is very minimal.
-
-```{r}
-#| fig-cap: "QQ Plot tests if simulated residuals follow a uniform distribution (left). Residuals vs Predicted shows relationship between simulated residual values and their predicted values (right)"
-
-# How close simulated data follows a uniform distribution
-sim_resids <- DHARMa::simulateResiduals(infer, plot = TRUE, cex=0.7)
-```
-
-The plot on the left shows how the simulated residuals follow the uniform distribution (represented by the red line) and the points follow the distribution very closely, which meets one of our assumptions. Additionally, the plot to the right indicates how the residuals we simulated compare to the predictions based off our model, and there doesn't seem to be any obvious patterns among the points. This supports the assumption that our fitted model captures the overall form of the classifier for lung cancer risk.
-
-```{r}
-#| fig-cap: "Test for the frequency of outliers among the simulated residuals (left) and the Cook's Distance Plot highlighting potential high influence points (right)"
-
-par(mfrow=c(1,2))
-# check for outliers
-DHARMa::testOutliers(sim_resids)
-
-# cook's distance plot
-plot(infer, which = 4)
-```
-
-These two plots help discover potential outliers and influential points that should be examined more closely. The outlier test above came out to be significant but because our residuals contained less outliers than normal. This is shown by comparing the expected frequency of outliers to the observed frequency and in this case the observed frequency was less than what was expected. Therefore, there is no issue of having too many outliers among the simulated residuals. The plot to the right highlights 3 points with the highest cook's distance, which means they may be outliers and also have a large impact on how the model makes predictions. It is good practice to investigate these observations a bit closer, so we looked at the values for each of the predictors at those 3 observations: 698, 2936, and 4021.
-
-```{r}
-kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", 
-                                "air_pollution_index", 
-                          "radon_exposure", "family_history_cancer", "bmi", 
-                          "exercise_hours_per_week", "lung_cancer_risk")], 
-      caption="Potential outliers", col.names = linebreak(c(". age", "gender", 
-                          "pack years", "air pollution index", "radon exposure",
-                          "family history cancer", "bmi", "exercise hours per week", 
-                          "lung cancer risk")))
-```
-
-Point 698 doesn't appear too abnormal, while they are on the younger side, they have smoked for a while, been exposed to radon, and live in a place with a slightly higher than average air pollution index. Therefore, it is not too surprising or extreme that they are at risk for lung cancer. Observation 2936 seems to have been flagged because they have smoked the equivalent of one pack a day for 17 years and yet are not at lung cancer risk. However, we don't think this is justification enough to remove the data point because the air pollution index is below average and they have not been exposed to radon or have a family history of cancer. Finally, observation 4021 is of interest because despite living in a lower than average air pollution index and only having smoked the equivalent of a pack of cigarettes a day for 2 years, they are marked as having lung cancer risk. Due to their advanced age and their time smoking even though it is on the shorter end, it does not seem unreasonable for them to be at risk. Therefore, we have decided to keep all observations in the model and don't feel that the presence of any of these outliers have a very large impact on the model.
+we used the DHARMa outlier test to ensure that the simulated residuals did not contain a much larger amount of outliers than expected. Similarly, we used a Cook's distance plot to show potential outliers that also have high leverage for the model. We then determined whether any of these potential outliers should be removed or could remain in the data for the final analysis. The combination of these tests and plots allowed us to move forward confidently in our analysis and presentation of our findings. 
 
 Next, we focused on exploring the data in preparation for creating our prediction model. This prediction model will also be a logistic regression model. However, unlike the inferential model, which was restricted to our selected covariates, the predictive model considers the full set of 29 possible predictor variables in the dataset. These include various demographic, lifestyle, environmental, and clinical indicators.
 
@@ -341,7 +303,51 @@ print(selected_predictors)
 
 ## Inference Model Results
 
-The results from our inference model show that each covariate of interest and the variables we were controlling for, were found to be statistically significant at the significance level of $\alpha=0.05$, except for gender. This demonstrates that we had a good understanding of what data about a person would be useful for determining their lung cancer risk.
+In order to properly interpret our results and be confident in them, we needed to verify the model assumptions using the appropriate statistical tests and plots. 
+
+```{r}
+# check for multicollinearity
+kable(data.frame(VIF=vif(infer)), caption="Multicollinearity among the model predictors")
+```
+
+The results above show the level of multicollinearity between the predictors used in the model. A value of 1 for all predictors would mean they are all independent of each other. In this case we only have one variable, pack years, which is above 1.5, while the rest stay very close to 1 which suggests that interactions and multicollinearity between these chosen predictors is very minimal.
+
+```{r}
+#| fig-cap: "QQ Plot tests if simulated residuals follow a uniform distribution (left). Residuals vs Predicted shows relationship between simulated residual values and their predicted values (right)"
+
+# How close simulated data follows a uniform distribution
+sim_resids <- DHARMa::simulateResiduals(infer, plot = TRUE, cex=0.7)
+```
+
+The plot on the left shows how the simulated residuals follow the uniform distribution (represented by the red line) and the points follow the distribution very closely, which meets one of our assumptions. Additionally, the plot to the right indicates how the residuals we simulated compare to the predictions based off our model, and there doesn't seem to be any obvious patterns among the points. This supports the assumption that our fitted model captures the overall form of the classifier for lung cancer risk.
+
+```{r}
+#| fig-cap: "Test for the frequency of outliers among the simulated residuals (left) and the Cook's Distance Plot highlighting potential high influence points (right)"
+
+par(mfrow=c(1,2))
+# check for outliers
+DHARMa::testOutliers(sim_resids)
+
+# cook's distance plot
+plot(infer, which = 4)
+```
+
+These two plots help discover potential outliers and influential points that should be examined more closely. The outlier test above came out to be significant but only because our residuals contained less outliers than normal. This is shown by comparing the expected frequency of outliers to the observed frequency and in this case the observed frequency was less than what was expected. Therefore, there is no issue of having too many outliers among the simulated residuals. The plot to the right highlights 3 points with the highest cook's distance, which means they may be outliers and also have a large impact on how the model makes predictions. It is good practice to investigate these observations a bit closer, so we looked at the values for each of the predictors at those 3 observations: 698, 2936, and 4021.
+
+```{r}
+kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", 
+                                "air_pollution_index", 
+                          "radon_exposure", "family_history_cancer", "bmi", 
+                          "exercise_hours_per_week", "lung_cancer_risk")], 
+      caption="Potential outliers", col.names = linebreak(c(". age", "gender", 
+                          "pack years", "air pollution index", "radon exposure",
+                          "family history cancer", "bmi", "exercise hours per week", 
+                          "lung cancer risk")))
+```
+
+Point 698 doesn't appear too abnormal, while they are on the younger side, they have smoked for a while, been exposed to radon, and live in a place with a slightly higher than average air pollution index. Therefore, it is not too surprising or extreme that they are at risk for lung cancer. Observation 2936 seems to have been flagged because they have smoked the equivalent of one pack a day for 17 years and yet are not at lung cancer risk. However, we don't think this is justification enough to remove the data point because the air pollution index is below average and they have not been exposed to radon or have a family history of cancer. Finally, observation 4021 is of interest because despite living in a lower than average air pollution index and only having smoked the equivalent of a pack of cigarettes a day for 2 years, they are marked as having lung cancer risk. Due to their advanced age and their time smoking even though it is on the shorter end, it does not seem unreasonable for them to be at risk. Therefore, we have decided to keep all observations in the model and don't feel that the presence of any of these outliers have a very large impact on the model.
+
+With the model assumptions being met well, we can confidently show our inference model results. They show that each covariate of interest and the variables we were controlling for, were found to be statistically significant at the significance level of $\alpha=0.05$, except for gender. This demonstrates that we had a good understanding of what data about a person would be useful for determining their lung cancer risk.
 
 ```{r}
 #| warning: false
