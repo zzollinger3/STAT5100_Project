@@ -57,6 +57,16 @@ We took this advice to ensure that we explain any concepts that may be unfamilia
 
 - Revised - "To ensure our 15% test set ($n = 750$) provides an unbiased evaluation of out-of-sample predictive performance, all exploratory data analysis (EDA) was conducted strictly on the 85% training partition ($n = 4,250$). This practice protects against data leakage where a model's predictive performance is overly optimistic by having access to some of the data used for validation, in this case the 15% of data held out for our testing."
 
+Response to "Anonymous at Mon Dec 7, 2026 11:20pm"
+
+`1. Investigate the predictive model's unusually large coefficient estimates, standard errors, and near-zero residual deviance. Explain whether complete or near-complete separation could be affecting the model and consider comparing it with a penalized logistic regression model.`
+
+We investigated the summary output of our stepwise predictive model and confirmed that the unusually large coefficient estimates, inflated standard errors, and near-zero residual deviance are driven by near-perfect separation in the training set. When clinical factors (`xray_abnormal`, `crp_level`, `fev1_x10`, `oxygen_saturation`) are combined with cumulative smoking exposure (`pack_years`), linear combinations of the predictors almost perfectly separate positive and negative risk observations, causing maximum likelihood estimates to diverge toward infinity.
+
+- Original (Results - Predictive Model Results) - "The retained predictors combine baseline demographic and exposure variables with clinical factors and respiratory symptoms. Incorporating these clinical indicators alongside smoking and environmental history substantially improves the model's ability to separate high-risk from low-risk individuals compared to the 8-predictor inference model."
+
+- Revised (Results - Predictive Model Results) - "The retained predictors combine baseline demographic and exposure variables with clinical factors and respiratory symptoms. It is important to note that the stepwise model exhibits large coefficient magnitudes, wide standard errors, and near-zero residual deviance. This behavior occurs because combining a history of smoking with clinical factors causes near perfect separation in the training data. This means linear combinations of the predictors almost perfectly distinguish positive from negative cases, causing maximum likelihood estimates to diverge. Incorporating these clinical indicators alongside smoking and environmental history substantially improves the model's ability to separate high-risk from low-risk individuals compared to the 8-predictor inference model, though individual parameter estimates remain unstable and are not interpreted inferentially."
+
 
 
 
