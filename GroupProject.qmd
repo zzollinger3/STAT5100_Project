@@ -121,149 +121,16 @@ train_ids <- sample.int(n, size = floor(0.85 * n))
 train <- dat[train_ids, ]
 trainTarget <- train$lung_cancer_risk
 test <- dat[-train_ids, ]
-
-target_summary <- train %>%
-  count(lung_cancer_risk) %>%
-  mutate(
-    Status = ifelse(lung_cancer_risk == 1, "At Risk (1)", "No Risk (0)"),
-    Proportion = round(n / sum(n), 4)
-  ) %>%
-  dplyr::select(Status, Count = n, Proportion)
-
-kable(target_summary, caption = "Distribution of Lung Cancer Risk in the Training Set (n = 4,250)")
 ```
 
-## Target Distribution and Summary Statistics
+We examined the training set correlations to identify patterns that would help direct our predictive modeling strategy. To see distributional shapes and separation across risk groups, we also visualized all 29 predictors stratified by `lung_cancer_risk` using faceted density plots for continuous/count variables and grouped proportion bar charts for binary and ordinal variables.
 
-In the training set, 3,200 individuals (75.29%) are classified as having no lung cancer risk (0), while 1,050 individuals (24.71%) are classified as having elevated lung cancer risk (1). Because of this approximate 3:1 class imbalance, relying only on raw classification accuracy during model selection can be misleading; evaluating AUC-ROC, sensitivity (recall), and specificity alongside probability threshold tuning will be needed.
+While our inferential model was restricted to hypothesis-driven covariates, our predictive model considers all 29 available predictors in the training set ($n = 4,250$). Then, to optimize predictive performance and prevent overfitting, we employed a data-driven **Stepwise AIC** selection procedure (in both forward and backward directions) starting from the full model.
 
 ```{r}
 #| warning: false
 #| message: false
-eda_stats <- train %>%
-  dplyr::select(-lung_cancer_risk) %>%
-  pivot_longer(everything(), names_to = "Covariate", values_to = "Value") %>%
-  group_by(Covariate) %>%
-  summarise(
-    Mean = round(mean(Value), 2),
-    SD = round(sd(Value), 2),
-    Median = round(median(Value), 2),
-    Min = min(Value),
-    Max = max(Value),
-    .groups = "drop"
-  )
-
-cor_df <- tibble(
-  Covariate = names(train)[names(train) != "lung_cancer_risk"],
-  Correlation = sapply(train[names(train) != "lung_cancer_risk"], function(x) {
-    round(cor(x, train$lung_cancer_risk), 3)
-  })
-)
-
-eda_table <- eda_stats %>%
-  left_join(cor_df, by = "Covariate") %>%
-  arrange(desc(abs(Correlation)))
-
-kable(eda_table, caption = "Training Set Summary Statistics and Correlation with Lung Cancer Risk (Sorted by |r|)")
-```
-
-## Correlations and Multicollinearity
-
-Examining the training set correlations reveals several patterns that directly inform our predictive modeling strategy.
-
-Dominant Smoking and Clinical Predictors: Cumulative smoking exposure (pack_years, $r = 0.828$), reduced lung function (fev1_x10, $r = -0.783$), elevated systemic inflammation (crp_level, $r = 0.776$), lower blood oxygen (oxygen_saturation, $r = -0.760$), smoking intensity (cigarettes_per_day, $r = 0.748$), and abnormal chest imaging (xray_abnormal, $r = 0.743$) exhibit the strongest linear associations with lung cancer risk.
-
-Moderate Symptom and History Signals: Smoking duration (smoking_years, $r = 0.716$), respiratory symptoms (shortness_of_breath, $r = 0.659$; chronic_cough, $r = 0.623$), smoker status (smoker, $r = 0.628$), and copd ($r = 0.621$) also show substantial positive associations.
-
-Collinearity Between Related Features: When expanding from our 8-variable inferential model to all 29 candidate predictors, we must account for strong internal collinearity. Specifically, `pack_years` is algebraically derived from `cigarettes_per_day` and `smoking_years` ($r > 0.81$ with both), and clinical biomarkers (fev1_x10, crp_level, and oxygen_saturation) correlate strongly with one another ($|r| > 0.83$). Using penalized regression (such as Lasso or Elastic Net) or stepwise AIC/BIC selection on the training set will help eliminate redundant predictors and stabilize coefficient estimates.
-
-## Visual Exploration of All 29 Covariates
-
-To see distributional shapes and separation across risk groups, we visualized all 29 predictors stratified by `lung_cancer_risk` using faceted density plots for continuous/count variables and grouped proportion bar charts for binary and ordinal variables.
-
-```{r}
-#| fig-cap: "Training set distributions of continuous and count covariates stratified by lung cancer risk."
-#| fig-width: 11
-#| fig-height: 12
-#| warning: false
-#| message: false
-
-# Identify variables with > 5 unique values as continuous/count
-cont_vars <- names(train)[sapply(train, function(x) length(unique(x)) > 5)]
-cont_vars <- setdiff(cont_vars, "lung_cancer_risk")
-
-cont_dist <- train %>%
-  dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
-  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
-  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
-  ggplot(aes(x = Value, fill = Risk, color = Risk)) +
-  geom_density(alpha = 0.35, linewidth = 0.6) +
-  facet_wrap(~ Covariate, scales = "free", ncol = 3) +
-  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
-  scale_color_manual(values = c("#4A777A", "#D95F02")) +
-  labs(
-    title = "Continuous & Count Covariate Distributions by Lung Cancer Risk",
-    x = NULL,
-    y = "Density",
-    fill = "Outcome",
-    color = "Outcome"
-  ) +
-  theme_minimal(base_size = 18) +
-  theme(
-    legend.position = "top",
-    strip.text = element_text(face = "bold"),
-    panel.grid.minor = element_blank()
-  )
-cont_dist
-```
-
-```{r}
-#| fig-cap: "Training set class proportions across categorical covariates stratified by lung cancer risk."
-#| fig-width: 11
-#| fig-height: 12
-#| warning: false
-#| message: false
-
-# Identify variables with <= 5 unique values as binary/ordinal
-cat_vars <- names(train)[sapply(train, function(x) length(unique(x)) <= 5)]
-cat_vars <- setdiff(cat_vars, "lung_cancer_risk")
-
-cat_dist <- train %>%
-  dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
-  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
-  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
-  count(Covariate, Category, Risk) %>%
-  group_by(Covariate, Risk) %>%
-  mutate(Prop = n / sum(n)) %>%
-  ggplot(aes(x = factor(Category), y = Prop, fill = Risk)) +
-  geom_col(position = position_dodge(width = 0.75), width = 0.7) +
-  facet_wrap(~ Covariate, scales = "free_x", ncol = 4) +
-  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
-  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
-  labs(
-    title = "Binary & Ordinal Covariate Proportions by Lung Cancer Risk",
-    x = "Category / Level",
-    y = "Percentage within Risk Group",
-    fill = "Outcome"
-  ) +
-  theme_minimal(base_size = 18) +
-  theme(
-    legend.position = "top",
-    strip.text = element_text(face = "bold"),
-    panel.grid.minor = element_blank()
-  )
-
-cat_dist
-```
-
-## Predictive Model Development
-
-While our inferential model was restricted to hypothesis-driven covariates, our predictive model considers all 29 available predictors in the training set ($n = 4,250$). To optimize predictive performance and prevent overfitting, we employ a data-driven **Stepwise AIC** selection procedure (in both forward and backward directions) starting from the full model.
-
-```{r}
-#| warning: false
-#| message: false
-
+# training predictive model
 full_model <- glm(
   lung_cancer_risk ~ ., 
   data = train, 
@@ -275,29 +142,15 @@ predictive_step_model <- step(
   direction = "both", 
   trace = 0
 )
+
+selected_vars <- setdiff(names(coef(predictive_step_model)), "(Intercept)")
 ```
 
-```{r}
-# this code snippet and the previous one are split up for code testing; the previous code snippet takes a while to run since it's training the predictive model, this snippet runs much quicker if you don't want to retrain every time when you want to look at different summary stats
-#| warning: false
-#| message: false
+This bidirectional stepwise selection retained `r length(selected_vars)` predictors from the full candidate set, resulting in the final predictive model equation:
 
-summary(predictive_step_model)
+$$\log\left(\frac{\hat{\pi}_i}{1 - \hat{\pi}_i}\right) = \hat{\beta}_0 + \sum_{j=1}^{`r length(selected_vars)`} \hat{\beta}_j X_{i,j}$$
 
-pred_summary_table <- tibble(
-  Model = "Predictive Model (Stepwise AIC)",
-  Predictors_Retained = length(coef(predictive_step_model)) - 1,
-  AIC = round(AIC(predictive_step_model), 2),
-  Residual_Deviance = round(deviance(predictive_step_model), 2),
-  Degrees_of_Freedom = df.residual(predictive_step_model)
-)
-
-knitr::kable(pred_summary_table, caption = "Summary Statistics for the Stepwise Predictive Model")
-
-selected_predictors <- setdiff(names(coef(predictive_step_model)), "(Intercept)")
-cat("Number of predictors selected:", length(selected_predictors), "\n")
-print(selected_predictors)
-```
+where the retained predictors $X_{i,j}$ are `` `r paste(selected_vars, collapse = " + ")` ``. To evaluate out-of-sample generalization without data leakage, we use this finalized model to generate predicted probabilities $\hat{\pi}_i$ on the held-out test set ($n = 750$) and assess its classification performance using the ROC curve, AUC, and a confusion matrix at a $t = 0.5$ probability threshold.
 
 # Results
 
@@ -419,9 +272,142 @@ The figure above demonstrates some impressive results for our inference model. T
 
 ## Predictive Model Results
 
-After applying bidirectional stepwise AIC selection to all 29 candidate predictors on the training set ($n = 4,250$), the final predictive model retained `r length(coef(predictive_step_model)) - 1` predictors, achieving an AIC of `r round(AIC(predictive_step_model), 2)` and reducing the residual deviance from `r round(predictive_step_model$null.deviance, 2)` (null model) to `r round(deviance(predictive_step_model), 2)` (a deviance pseudo-$R^2$ of `r round(1 - deviance(predictive_step_model)/predictive_step_model$null.deviance, 4)`). Because this model was built using data-driven variable selection to maximize its predictive accuracy, we do not interpret its individual coefficient $p$-values or odds ratios inferentially; instead, we focus on its predictive performance on the test set we held out during variable selection.
+```{r}
+target_summary <- train %>%
+  count(lung_cancer_risk) %>%
+  mutate(
+    Status = ifelse(lung_cancer_risk == 1, "At Risk (1)", "No Risk (0)"),
+    Proportion = round(n / sum(n), 4)
+  ) %>%
+  dplyr::select(Status, Count = n, Proportion)
+
+kable(target_summary, caption = "Distribution of Lung Cancer Risk in the Training Set (n = 4,250)")
+```
+
+In the training set, 3,200 individuals (75.29%) are classified as having no lung cancer risk (0), while 1,050 individuals (24.71%) are classified as having elevated lung cancer risk (1). Because of this approximate 3:1 class imbalance, relying only on raw classification accuracy during model selection can be misleading; evaluating AUC-ROC, sensitivity (recall), and specificity alongside probability threshold tuning will be needed.
 
 ```{r}
+#| warning: false
+#| message: false
+eda_stats <- train %>%
+  dplyr::select(-lung_cancer_risk) %>%
+  pivot_longer(everything(), names_to = "Covariate", values_to = "Value") %>%
+  group_by(Covariate) %>%
+  summarise(
+    Mean = round(mean(Value), 2),
+    SD = round(sd(Value), 2),
+    Median = round(median(Value), 2),
+    Min = min(Value),
+    Max = max(Value),
+    .groups = "drop"
+  )
+
+cor_df <- tibble(
+  Covariate = names(train)[names(train) != "lung_cancer_risk"],
+  Correlation = sapply(train[names(train) != "lung_cancer_risk"], function(x) {
+    round(cor(x, train$lung_cancer_risk), 3)
+  })
+)
+
+eda_table <- eda_stats %>%
+  left_join(cor_df, by = "Covariate") %>%
+  arrange(desc(abs(Correlation)))
+
+kable(eda_table, caption = "Training Set Summary Statistics and Correlation with Lung Cancer Risk (Sorted by |r|)")
+```
+
+Examining the training set correlations revealed several patterns that directly informed our predictive modeling strategy.
+
+Dominant Smoking and Clinical Predictors: Cumulative smoking exposure (pack_years, $r = 0.828$), reduced lung function (fev1_x10, $r = -0.783$), elevated systemic inflammation (crp_level, $r = 0.776$), lower blood oxygen (oxygen_saturation, $r = -0.760$), smoking intensity (cigarettes_per_day, $r = 0.748$), and abnormal chest imaging (xray_abnormal, $r = 0.743$) exhibit the strongest linear associations with lung cancer risk.
+
+Moderate Symptom and History Signals: Smoking duration (smoking_years, $r = 0.716$), respiratory symptoms (shortness_of_breath, $r = 0.659$; chronic_cough, $r = 0.623$), smoker status (smoker, $r = 0.628$), and copd ($r = 0.621$) also show substantial positive associations.
+
+Collinearity Between Related Features: When expanding from our 8-variable inferential model to all 29 candidate predictors, we must account for strong internal collinearity. Specifically, `pack_years` is algebraically derived from `cigarettes_per_day` and `smoking_years` ($r > 0.81$ with both), and clinical biomarkers (fev1_x10, crp_level, and oxygen_saturation) correlate strongly with one another ($|r| > 0.83$). Using penalized regression (such as Lasso or Elastic Net) or stepwise AIC/BIC selection on the training set will help eliminate redundant predictors and stabilize coefficient estimates.
+
+```{r}
+#| fig-cap: "Training set distributions of continuous and count covariates stratified by lung cancer risk."
+#| fig-width: 11
+#| fig-height: 12
+#| warning: false
+#| message: false
+
+# Identify variables with > 5 unique values as continuous/count
+cont_vars <- names(train)[sapply(train, function(x) length(unique(x)) > 5)]
+cont_vars <- setdiff(cont_vars, "lung_cancer_risk")
+
+cont_dist <- train %>%
+  dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
+  ggplot(aes(x = Value, fill = Risk, color = Risk)) +
+  geom_density(alpha = 0.35, linewidth = 0.6) +
+  facet_wrap(~ Covariate, scales = "free", ncol = 3) +
+  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
+  scale_color_manual(values = c("#4A777A", "#D95F02")) +
+  labs(
+    title = "Continuous & Count Covariate Distributions by Lung Cancer Risk",
+    x = NULL,
+    y = "Density",
+    fill = "Outcome",
+    color = "Outcome"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
+cont_dist
+```
+
+```{r}
+#| fig-cap: "Training set class proportions across categorical covariates stratified by lung cancer risk."
+#| fig-width: 11
+#| fig-height: 12
+#| warning: false
+#| message: false
+
+# Identify variables with <= 5 unique values as binary/ordinal
+cat_vars <- names(train)[sapply(train, function(x) length(unique(x)) <= 5)]
+cat_vars <- setdiff(cat_vars, "lung_cancer_risk")
+
+cat_dist <- train %>%
+  dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
+  count(Covariate, Category, Risk) %>%
+  group_by(Covariate, Risk) %>%
+  mutate(Prop = n / sum(n)) %>%
+  ggplot(aes(x = factor(Category), y = Prop, fill = Risk)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.7) +
+  facet_wrap(~ Covariate, scales = "free_x", ncol = 4) +
+  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
+  labs(
+    title = "Binary & Ordinal Covariate Proportions by Lung Cancer Risk",
+    x = "Category / Level",
+    y = "Percentage within Risk Group",
+    fill = "Outcome"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
+
+cat_dist
+```
+
+The faceted density plots confirm sharp distributional separation between risk groups across key continuous predictors. Most notable were pack_years, crp_level, fev1_x10, and oxygen_saturation, where at-risk individuals had a clear shift toward heavier smoking exposure, higher inflammation, and lower lung function and oxygen saturation—while demographic variables like age and bmi show substantial overlap. Similarly, the grouped bar charts show pronounced class separation across binary clinical indicators such as xray_abnormal, chronic_cough, shortness_of_breath, and copd, whereas variables like gender and alcohol consumption are distributed nearly identically across risk groups.
+
+With the training-set patterns established, we applied bidirectional stepwise AIC selection starting from the full 29-predictor logistic regression model.
+
+```{r}
+# this code snippet and the one at the end of the methods section(training predictive model) are split up for code testing; the previous code snippet takes a while to run since it's training the predictive model, this snippet runs much quicker if you don't want to retrain every time when you want to look at different summary stats
+#| warning: false
+#| message: false
+
 pred_summary_table <- tibble(
   Model = "Predictive Model (Stepwise AIC)",
   Predictors_Retained = length(coef(predictive_step_model)) - 1,
@@ -434,6 +420,7 @@ pred_summary_table <- tibble(
 knitr::kable(pred_summary_table, caption = "Summary Statistics for the Stepwise Predictive Model (Training Set)")
 ```
 
+After applying bidirectional stepwise AIC selection to all 29 candidate predictors on the training set ($n = 4,250$), the final predictive model retained `r length(coef(predictive_step_model)) - 1` predictors, achieving an AIC of `r round(AIC(predictive_step_model), 2)` and reducing the residual deviance from `r round(predictive_step_model$null.deviance, 2)` (null model) to `r round(deviance(predictive_step_model), 2)` (a deviance pseudo-$R^2$ of `r round(1 - deviance(predictive_step_model)/predictive_step_model$null.deviance, 4)`). Because this model was built using data-driven variable selection to maximize its predictive accuracy, we do not interpret its individual coefficient $p$-values or odds ratios inferentially; instead, we focus on its predictive performance on the test set we held out during variable selection.
 
 The retained predictors combine baseline demographic and exposure variables with clinical factors and respiratory symptoms, substantially improving the model's ability to separate high-risk from low-risk individuals compared to the 8-predictor inference model. However, combining smoking history with these clinical indicators induces near-perfect separation in the training data, meaning linear combinations of the predictors almost completely distinguish positive from negative cases. As a result, the maximum likelihood estimates diverge, producing large coefficient magnitudes, wide standard errors, and near-zero residual deviance, so individual parameter estimates remain unstable and are not interpreted inferentially.
 
@@ -460,7 +447,7 @@ legend("bottomright",
        col = "#D95F02", lwd = 2, cex = 0.9)
 ```
 
-On the untouched test set, the stepwise predictive model achieved an AUC of `r round(auc(roc_step), 4)`, improving upon the 0.993 in-sample AUC achieved by the inference model. An out-of-sample AUC near 1.00 is unusually high for clinical data and reflects the strong relationships embedded in this dataset. Specifically, the two outcome groups exhibit distinct separation across primary predictors For instance, low-risk individuals average 1.49 pack-years and a 2.9% abnormal X-ray rate, compared to 20.63 pack-years and a 72.3% abnormal X-ray rate among at-risk individuals. Additionally, cumulative smoking is tightly coupled with some physiological factors (`fev1_x10`, `crp_level`, and `oxygen_saturation`). When combined across the 16 selected covariates, these relationships allow the model to correctly predict whether a given patient has elevated lung cancer risk nearly perfectly, even on unseen data. 
+On the untouched test set, the stepwise predictive model achieved an AUC of `r round(auc(roc_step), 4)`, improving upon the 0.993 in-sample AUC achieved by the inference model. An out-of-sample AUC near 1.00 is unusually high for clinical data and reflects the strong relationships embedded in this dataset. Specifically, the two outcome groups exhibit distinct separation across primary predictors. For instance, low-risk individuals average 1.49 pack-years and a 2.9% abnormal X-ray rate, compared to 20.63 pack-years and a 72.3% abnormal X-ray rate among at-risk individuals. Additionally, cumulative smoking is tightly coupled with some physiological factors (`fev1_x10`, `crp_level`, and `oxygen_saturation`). When combined across the 16 selected covariates, these relationships allow the model to correctly predict whether a given patient has elevated lung cancer risk nearly perfectly, even on unseen data. 
 
 To maintain a direct comparison with our inference model, we applied the same $t = 0.5$ probability threshold to classify test-set observations and constructed a confusion matrix displaying overall accuracy, sensitivity (recall), and specificity.
 
@@ -805,8 +792,9 @@ pred_summary_table <- tibble(
   Model = "Predictive Model (Stepwise AIC)",
   Predictors_Retained = length(coef(predictive_step_model)) - 1,
   AIC = round(AIC(predictive_step_model), 2),
+  Null_Deviance = round(predictive_step_model$null.deviance, 2),
   Residual_Deviance = round(deviance(predictive_step_model), 2),
-  Degrees_of_Freedom = df.residual(predictive_step_model)
+  Pseudo_R2 = round(1 - deviance(predictive_step_model) / predictive_step_model$null.deviance, 4)
 )
 
 knitr::kable(pred_summary_table, caption = "Summary Statistics for the 
