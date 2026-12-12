@@ -61,7 +61,7 @@ For our inference model, we did not want our hypothesis or chosen covariates to 
 
 After researching and learning about several of the potential variables related to lung cancer risk, we decided on a few for our inference model. We suspect that the largest effect will come from the smoking variable. In particular, we have decided to use pack years in this model, which is calculated as the number of cigarettes smoked per day divided by 20 (where 20 is considered the size of one pack) and then multiplied by the number of years that person has smoked. This variable therefore explains not only how long an individual has been smoking, but also the rate at which they smoke. In addition to smoking, we suspect that higher levels of air pollution, an exposure to radon, and a family history of cancer will be postively correlated with lung cancer risk. More specifically, we hypothesize that air pollution will have the next largest effect, followed by radon exposure, and finally a family history of cancer, which we believe will have the smallest effect on cancer risk among these predictors. Finally, we suspect that an increase in exercise hours per week will be associated with a lower risk for lung cancer.
 
-Therefore, with these covariates chosen for the hypothesis, we fit the following inference model while controlling for the variables of age, gender, and body mass index(BMI). We did not believe there were any notable interactions between these variables, so none were included in the model. The model equation is "lung_cancer_risk \~ pack_years + air_pollution_index + radon_exposure + family_history_cancer + exercise_hours_per_week + age + gender + bmi"
+Therefore, with these covariates chosen for the hypothesis, we fit the following inference model while controlling for the variables of age, gender, and body mass index(BMI). We did not believe there were any notable interactions between these variables, so none were included in the model. The model equation is "`lung_cancer_risk ~ pack_years + air_pollution_index + radon_exposure + family_history_cancer + exercise_hours_per_week + age + gender + bmi`"
 
 ```{r}
 #| warning: false
@@ -125,6 +125,83 @@ test <- dat[-train_ids, ]
 
 We examined the training set correlations to identify patterns that would help direct our predictive modeling strategy. To see distributional shapes and separation across risk groups, we also visualized all 29 predictors stratified by `lung_cancer_risk` using faceted density plots for continuous/count variables and grouped proportion bar charts for binary and ordinal variables.
 
+```{r}
+#| fig-cap: "Training set distributions of continuous and count covariates stratified by lung cancer risk."
+#| fig-width: 11
+#| fig-height: 12
+#| warning: false
+#| message: false
+
+# Identify variables with > 5 unique values as continuous/count
+cont_vars <- names(train)[sapply(train, function(x) length(unique(x)) > 5)]
+cont_vars <- setdiff(cont_vars, "lung_cancer_risk")
+
+cont_dist <- train %>%
+  dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
+  ggplot(aes(x = Value, fill = Risk, color = Risk)) +
+  geom_density(alpha = 0.35, linewidth = 0.6) +
+  facet_wrap(~ Covariate, scales = "free", ncol = 3) +
+  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
+  scale_color_manual(values = c("#4A777A", "#D95F02")) +
+  labs(
+    title = "Continuous & Count Covariate Distributions by Lung Cancer Risk",
+    x = NULL,
+    y = "Density",
+    fill = "Outcome",
+    color = "Outcome"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
+cont_dist
+```
+
+```{r}
+#| fig-cap: "Training set class proportions across categorical covariates stratified by lung cancer risk."
+#| fig-width: 11
+#| fig-height: 12
+#| warning: false
+#| message: false
+
+# Identify variables with <= 5 unique values as binary/ordinal
+cat_vars <- names(train)[sapply(train, function(x) length(unique(x)) <= 5)]
+cat_vars <- setdiff(cat_vars, "lung_cancer_risk")
+
+cat_dist <- train %>%
+  dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
+  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
+  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
+  count(Covariate, Category, Risk) %>%
+  group_by(Covariate, Risk) %>%
+  mutate(Prop = n / sum(n)) %>%
+  ggplot(aes(x = factor(Category), y = Prop, fill = Risk)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.7) +
+  facet_wrap(~ Covariate, scales = "free_x", ncol = 4) +
+  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
+  labs(
+    title = "Binary & Ordinal Covariate Proportions by Lung Cancer Risk",
+    x = "Category / Level",
+    y = "Percentage within Risk Group",
+    fill = "Outcome"
+  ) +
+  theme_minimal(base_size = 18) +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    panel.grid.minor = element_blank()
+  )
+
+cat_dist
+```
+
+The faceted density plots confirm sharp distributional separation between risk groups across key continuous predictors. Most notable were `pack_years`, `crp_level`, `fev1_x10`, and `oxygen_saturation`, where at-risk individuals had a clear shift toward heavier smoking exposure, higher inflammation, and lower lung function and oxygen saturation; other variables like `age` and `bmi` show substantial overlap. Similarly, the grouped bar charts show pronounced class separation across binary clinical indicators such as `xray_abnormal`, `chronic_cough`, `shortness_of_breath`, and `copd`, whereas variables like gender and alcohol consumption are distributed nearly identically across risk groups.
+
 While our inferential model was restricted to hypothesis-driven covariates, our predictive model considers all 29 available predictors in the training set ($n = 4,250$). Then, to optimize predictive performance and prevent overfitting, we employed a data-driven **Stepwise AIC** selection procedure (in both forward and backward directions) starting from the full model.
 
 ```{r}
@@ -150,7 +227,7 @@ This bidirectional stepwise selection retained `r length(selected_vars)` predict
 
 $$\log\left(\frac{\hat{\pi}_i}{1 - \hat{\pi}_i}\right) = \hat{\beta}_0 + \sum_{j=1}^{`r length(selected_vars)`} \hat{\beta}_j X_{i,j}$$
 
-where the retained predictors $X_{i,j}$ are `` `r paste(selected_vars, collapse = " + ")` ``. To evaluate out-of-sample generalization without data leakage, we use this finalized model to generate predicted probabilities $\hat{\pi}_i$ on the held-out test set ($n = 750$) and assess its classification performance using the ROC curve, AUC, and a confusion matrix at a $t = 0.5$ probability threshold.
+where the retained predictors $X_{i,j}$ are `age + smoker + pack_years + passive_smoking + air_pollution_index + occupational_exposure + radon_exposure + family_history_cancer + copd + chronic_cough + fev1_x10 + crp_level + xray_abnormal + exercise_hours_per_week + diet_quality + healthcare_access`. To evaluate out-of-sample generalization without data leakage, we use this finalized model to generate predicted probabilities $\hat{\pi}_i$ on the held-out test set ($n = 750$) and assess its classification performance using the ROC curve, AUC, and a confusion matrix at a $t = 0.5$ probability threshold.
 
 # Results
 
@@ -185,20 +262,20 @@ DHARMa::testOutliers(sim_resids)
 plot(infer, which = 4)
 ```
 
-These two plots help discover potential outliers and influential points that should be examined more closely. The outlier test above came out to be significant but only because our residuals contained less outliers than normal. This is shown by comparing the expected frequency of outliers to the observed frequency and in this case the observed frequency was less than what was expected. Therefore, there is no issue of having too many outliers among the simulated residuals. The plot to the right highlights 3 points with the highest cook's distance, which means they may be outliers and also have a large impact on how the model makes predictions. It is good practice to investigate these observations a bit closer, so we looked at the values for each of the predictors at those 3 observations: 698, 2936, and 4021.
+These two plots help discover potential outliers and influential points that should be examined more closely. The outlier test above came out to be significant, but only because our residuals contained *less* outliers than normal. This is shown by comparing the expected frequency of outliers to the observed frequency; in this case, the observed frequency is lower than expected. Therefore, there is no issue of having excessive outliers among the simulated residuals. The plot to the right highlights 3 points with the highest cook's distance, so they may be outliers and have a stronger effect than other data on how the model makes predictions. It is good practice to investigate these observations a bit closer, so we looked at the values for each of the predictors at those 3 observations: 698, 2936, and 4021.
 
 ```{r}
 kable(dat[c(698, 2936, 4021), c("age", "gender", "pack_years", 
                                 "air_pollution_index", 
                           "radon_exposure", "family_history_cancer", "bmi", 
                           "exercise_hours_per_week", "lung_cancer_risk")], 
-      caption="Potential outliers", col.names = linebreak(c(". age", "gender", 
+      caption="Potential outliers", col.names = linebreak(c("age", "gender", 
                           "pack years", "air pollution index", "radon exposure",
                           "family history cancer", "bmi", "exercise hours per week", 
                           "lung cancer risk")))
 ```
 
-Point 698 doesn't appear too abnormal, while they are on the younger side, they have smoked for a while, been exposed to radon, and live in a place with a slightly higher than average air pollution index. Therefore, it is not too surprising or extreme that they are at risk for lung cancer. Observation 2936 seems to have been flagged because they have smoked the equivalent of one pack a day for 17 years and yet are not at lung cancer risk. However, we don't think this is justification enough to remove the data point because the air pollution index is below average and they have not been exposed to radon or have a family history of cancer. Finally, observation 4021 is of interest because despite living in a lower than average air pollution index and only having smoked the equivalent of a pack of cigarettes a day for 2 years, they are marked as having lung cancer risk. Due to their advanced age and their time smoking even though it is on the shorter end, it does not seem unreasonable for them to be at risk. Therefore, we have decided to keep all observations in the model and don't feel that the presence of any of these outliers have a very large impact on the model.
+Point 698 doesn't appear too abnormal, and although they're on the younger side, they have smoked for a while, been exposed to radon, and live in a place with a slightly higher than average air pollution index. Therefore, it is not too surprising or extreme that they are at risk for lung cancer. Observation 2936 appears to be flagged because they have smoked the equivalent of one pack a day for 17 years, and yet are not at lung cancer risk. However, we don't think this is justification enough to remove the data point because the air pollution index is below average and they have not been exposed to radon and don't have a family history of cancer. Finally, observation 4021 is of interest because despite living in a lower than average air pollution index and only having smoked the equivalent of a pack of cigarettes a day for 2 years, they are marked as having lung cancer risk. Due to their advanced age and their time smoking (despite it being on the shorter end), their lung cancer risk seems plausible. Therefore, we have decided to keep all observations in the model and believe that the presence of any of these outliers doesn't have a substantial impact on the model.
 
 With the model assumptions being met well, we can confidently show our inference model results. They show that each covariate of interest and the variables we were controlling for, were found to be statistically significant at the significance level of $\alpha=0.05$, except for gender. This demonstrates that we had a good understanding of what data about a person would be useful for determining their lung cancer risk.
 
@@ -316,90 +393,13 @@ eda_table <- eda_stats %>%
 kable(eda_table, caption = "Training Set Summary Statistics and Correlation with Lung Cancer Risk (Sorted by |r|)")
 ```
 
-Examining the training set correlations revealed several patterns that directly informed our predictive modeling strategy.
+Examining the training set correlations revealed several patterns that helped us decide a predictive modeling strategy:
 
-Dominant Smoking and Clinical Predictors: Cumulative smoking exposure (pack_years, $r = 0.828$), reduced lung function (fev1_x10, $r = -0.783$), elevated systemic inflammation (crp_level, $r = 0.776$), lower blood oxygen (oxygen_saturation, $r = -0.760$), smoking intensity (cigarettes_per_day, $r = 0.748$), and abnormal chest imaging (xray_abnormal, $r = 0.743$) exhibit the strongest linear associations with lung cancer risk.
+**Dominant Smoking and Clinical Predictors:** The strongest linear associations with lung cancer risk are cumulative smoking exposure (`pack_years`, $r = 0.828$), reduced lung function (`fev1_x10`, $r = -0.783$), elevated systemic inflammation (`crp_level`, $r = 0.776$), lower blood oxygen (`oxygen_saturation`, $r = -0.760$), smoking intensity (`cigarettes_per_day`, $r = 0.748$), and abnormal chest imaging (`xray_abnormal`, $r = 0.743$).
 
-Moderate Symptom and History Signals: Smoking duration (smoking_years, $r = 0.716$), respiratory symptoms (shortness_of_breath, $r = 0.659$; chronic_cough, $r = 0.623$), smoker status (smoker, $r = 0.628$), and copd ($r = 0.621$) also show substantial positive associations.
+**Moderate Symptom and History Signals:** Some other covariates with substantial positive associations are smoking duration (`smoking_years`, $r = 0.716$), respiratory symptoms (`shortness_of_breath`, $r = 0.659$; chronic_cough, (`chronic_cough`, $r = 0.623$), smoker status (`smoker`, $r = 0.628$), and copd (`copd`, $r = 0.621$).
 
-Collinearity Between Related Features: When expanding from our 8-variable inferential model to all 29 candidate predictors, we must account for strong internal collinearity. Specifically, `pack_years` is algebraically derived from `cigarettes_per_day` and `smoking_years` ($r > 0.81$ with both), and clinical biomarkers (fev1_x10, crp_level, and oxygen_saturation) correlate strongly with one another ($|r| > 0.83$). Using penalized regression (such as Lasso or Elastic Net) or stepwise AIC/BIC selection on the training set will help eliminate redundant predictors and stabilize coefficient estimates.
-
-```{r}
-#| fig-cap: "Training set distributions of continuous and count covariates stratified by lung cancer risk."
-#| fig-width: 11
-#| fig-height: 12
-#| warning: false
-#| message: false
-
-# Identify variables with > 5 unique values as continuous/count
-cont_vars <- names(train)[sapply(train, function(x) length(unique(x)) > 5)]
-cont_vars <- setdiff(cont_vars, "lung_cancer_risk")
-
-cont_dist <- train %>%
-  dplyr::select(all_of(cont_vars), lung_cancer_risk) %>%
-  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
-  pivot_longer(cols = all_of(cont_vars), names_to = "Covariate", values_to = "Value") %>%
-  ggplot(aes(x = Value, fill = Risk, color = Risk)) +
-  geom_density(alpha = 0.35, linewidth = 0.6) +
-  facet_wrap(~ Covariate, scales = "free", ncol = 3) +
-  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
-  scale_color_manual(values = c("#4A777A", "#D95F02")) +
-  labs(
-    title = "Continuous & Count Covariate Distributions by Lung Cancer Risk",
-    x = NULL,
-    y = "Density",
-    fill = "Outcome",
-    color = "Outcome"
-  ) +
-  theme_minimal(base_size = 18) +
-  theme(
-    legend.position = "top",
-    strip.text = element_text(face = "bold"),
-    panel.grid.minor = element_blank()
-  )
-cont_dist
-```
-
-```{r}
-#| fig-cap: "Training set class proportions across categorical covariates stratified by lung cancer risk."
-#| fig-width: 11
-#| fig-height: 12
-#| warning: false
-#| message: false
-
-# Identify variables with <= 5 unique values as binary/ordinal
-cat_vars <- names(train)[sapply(train, function(x) length(unique(x)) <= 5)]
-cat_vars <- setdiff(cat_vars, "lung_cancer_risk")
-
-cat_dist <- train %>%
-  dplyr::select(all_of(cat_vars), lung_cancer_risk) %>%
-  mutate(Risk = factor(lung_cancer_risk, levels = c(0, 1), labels = c("No Risk (0)", "At Risk (1)"))) %>%
-  pivot_longer(cols = all_of(cat_vars), names_to = "Covariate", values_to = "Category") %>%
-  count(Covariate, Category, Risk) %>%
-  group_by(Covariate, Risk) %>%
-  mutate(Prop = n / sum(n)) %>%
-  ggplot(aes(x = factor(Category), y = Prop, fill = Risk)) +
-  geom_col(position = position_dodge(width = 0.75), width = 0.7) +
-  facet_wrap(~ Covariate, scales = "free_x", ncol = 4) +
-  scale_fill_manual(values = c("#4A777A", "#D95F02")) +
-  scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
-  labs(
-    title = "Binary & Ordinal Covariate Proportions by Lung Cancer Risk",
-    x = "Category / Level",
-    y = "Percentage within Risk Group",
-    fill = "Outcome"
-  ) +
-  theme_minimal(base_size = 18) +
-  theme(
-    legend.position = "top",
-    strip.text = element_text(face = "bold"),
-    panel.grid.minor = element_blank()
-  )
-
-cat_dist
-```
-
-The faceted density plots confirm sharp distributional separation between risk groups across key continuous predictors. Most notable were pack_years, crp_level, fev1_x10, and oxygen_saturation, where at-risk individuals had a clear shift toward heavier smoking exposure, higher inflammation, and lower lung function and oxygen saturation—while demographic variables like age and bmi show substantial overlap. Similarly, the grouped bar charts show pronounced class separation across binary clinical indicators such as xray_abnormal, chronic_cough, shortness_of_breath, and copd, whereas variables like gender and alcohol consumption are distributed nearly identically across risk groups.
+**Collinearity Between Related Features:** When expanding from our 8-variable inferential model to all 29 candidate predictors, we must account for strong internal collinearity. Specifically, `pack_years` is algebraically derived from `cigarettes_per_day` and `smoking_years` ($r > 0.81$ with both), and clinical biomarkers (fev1_x10, crp_level, and oxygen_saturation) correlate strongly with one another ($|r| > 0.83$). Using penalized regression (such as Lasso or Elastic Net) or stepwise AIC/BIC selection on the training set will help eliminate redundant predictors and stabilize coefficient estimates.
 
 With the training-set patterns established, we applied bidirectional stepwise AIC selection starting from the full 29-predictor logistic regression model.
 
@@ -598,8 +598,7 @@ library(tidyverse)
 library(knitr)
 library(kableExtra)
 
-# create the inference model - age, gender, bmi are variables we are 
-#   controlling for
+# create the inference model - age, gender, bmi are variables we are controlling for
 infer <- glm(lung_cancer_risk ~ pack_years + air_pollution_index + radon_exposure
              + family_history_cancer + exercise_hours_per_week
              + age + gender + bmi, 

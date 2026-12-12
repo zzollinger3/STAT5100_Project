@@ -98,3 +98,43 @@ We agree that our conclusion should be more focused on the limitations that come
 - Original (Discussion / Conclusion) - "There were also some limitations for our study which should be understood. The dataset we used does not have the clearest documentation on how it was collected or potentially created. This makes it difficult to know how well the results may generalize to different populations as a whole. In addition, no causation can be concluded based off the research due to the observational nature of the study."
 
 - Revised (Discussion / Conclusion) - "Several limitations should be made explicitly clear with these conclusions. Most notably, the dataset was obtained from a public Kaggle repository without clear documentation of how it was collected or potentially created. This likely contributes to its unusually clean class separation and limits how confidently our exact effect sizes and classification metrics can be generalized to real-world patient populations. Additionally, combining strong smoking indicators with clinical factors induces multicollinearity and near-perfect separation in the predictive model, inflating standard errors and confirming why its parameters must not be interpreted inferentially. Consequently, our findings are best viewed as a structured demonstration of how inferential and predictive logistic regression frameworks complement one another on risk-factor data. Any future work should validate these models on well-documented clinical data before applying them in medical screening settings."
+
+Response to "Anonymous at Mon Dec 7, 2026 11:40pm"
+
+Much of the peer review discusses portions of the paper that have already been revised and corrected, so only the relevant non-duplicate suggestions are listed below.
+
+`The explanations for each of the covariates chosen in the inferential model are nice and clear. However, the calculation for "pack years" was very confusing. I understand that the number of cigarettes per day divided by 20 results in packs per day, but I am unclear why this is then multiplied by the number of years smoking. A clearer, not necessarily longer, explanation of this would be helpful.`
+
+This is a reasonable confusion. The original wording doesn't explicitly state why multiplying by the number of years smoking is directly relevant.
+
+- Original (Methods) - "In particular, we have decided to use pack years in this model, which is calculated as the number of cigarettes smoked per day divided by 20 (where 20 is considered the size of one pack) and then multiplied by the number of years that person has smoked. This variable therefore explains not only how long an individual has been smoking, but also the rate at which they smoke."
+
+- Revised (Methods) - "In particular, we have decided to use pack years in this model, which is calculated as the number of cigarettes smoked per day divided by 20 (where 20 is considered the size of one pack) and then multiplied by the number of years that person has smoked, which scales the smoking severity by the duration someone has smoked. This variable therefore explains not only how long an individual has been smoking, but also the rate at which they smoke."
+
+`When you do finally state your model in lines 46 through 48, I would suggest making it more readable by writing it more as an equation, using "=" and betas with all the covariates, rather than writing it like we would in R.`
+
+We wrote the equation that way because we thought it would be more readable. However, we hadn't realized the formatting for the equation text was not the way we intended, so we changed the variable names to be monospace, as is consistent with the rest of the paper. 
+
+Original - (Methods) - "The model equation is "lung_cancer_risk \~ pack_years + air_pollution_index + radon_exposure + family_history_cancer + exercise_hours_per_week + age + gender + bmi""
+
+Revised - (Methods) - "The model equation is "`lung_cancer_risk ~ pack_years + air_pollution_index + radon_exposure + family_history_cancer + exercise_hours_per_week + age + gender + bmi`""
+
+`Figures 5 and 6 were presented, but after seeing them, I don't have a clue why they were there. It would be helpful if you could expound on what you see in them and why that might be important in developing the predictive model. If they don't actually serve any purpose, then it may be better to not include them.`
+
+It would be better to move the mentioned figures to the methods section, since they are showing the differences in covariate distributions for at-risk and not-at-risk individuals, which was very helpful in understanding the dataset and informed our decisions regarding the predictive model.
+
+`There seems to be a lot of formatting stuff in lines 280-296, that is inconsistent with the rest of the paper. The paragraphs start off with capitalized words and colons. There are also some variable names that are bolded here, though nowhere else. I would also suggest when listing the variables that the part of the sentence that tells what the list is (lines 284 and 289) go at the beginning. I had no idea what the list was or what I was supposed to be getting from it.`
+
+Original - (Results) - "Dominant Smoking and Clinical Predictors: Cumulative smoking exposure (pack_years, $r = 0.828$), reduced lung function (fev1_x10, $r = -0.783$), elevated systemic inflammation (crp_level, $r = 0.776$), lower blood oxygen (oxygen_saturation, $r = -0.760$), smoking intensity (cigarettes_per_day, $r = 0.748$), and abnormal chest imaging (xray_abnormal, $r = 0.743$) exhibit the strongest linear associations with lung cancer risk.
+
+Moderate Symptom and History Signals: Smoking duration (smoking_years, $r = 0.716$), respiratory symptoms (shortness_of_breath, $r = 0.659$; chronic_cough, $r = 0.623$), smoker status (smoker, $r = 0.628$), and copd ($r = 0.621$) also show substantial positive associations.
+
+Collinearity Between Related Features: When expanding from our 8-variable inferential model to all 29 candidate predictors, we must account for strong internal collinearity. Specifically, `pack_years` is algebraically derived from `cigarettes_per_day` and `smoking_years` ($r > 0.81$ with both), and clinical biomarkers (fev1_x10, crp_level, and oxygen_saturation) correlate strongly with one another ($|r| > 0.83$). Using penalized regression (such as Lasso or Elastic Net) or stepwise AIC/BIC selection on the training set will help eliminate redundant predictors and stabilize coefficient estimates.
+
+With the training-set patterns established, we applied bidirectional stepwise AIC selection starting from the full 29-predictor logistic regression model."
+
+Revised - (Results) - "**Dominant Smoking and Clinical Predictors:** The strongest linear associations with lung cancer risk are cumulative smoking exposure (`pack_years`, $r = 0.828$), reduced lung function (`fev1_x10`, $r = -0.783$), elevated systemic inflammation (`crp_level`, $r = 0.776$), lower blood oxygen (`oxygen_saturation`, $r = -0.760$), smoking intensity (`cigarettes_per_day`, $r = 0.748$), and abnormal chest imaging (`xray_abnormal`, $r = 0.743$).
+
+**Moderate Symptom and History Signals:** Some other candidate predictors with substantial positive associations are smoking duration (`smoking_years`, $r = 0.716$), respiratory symptoms (`shortness_of_breath`, $r = 0.659$; chronic_cough, (`chronic_cough`, $r = 0.623$), smoker status (`smoker`, $r = 0.628$), and copd (`copd`, $r = 0.621$).
+
+**Collinearity Between Related Features:** When expanding from our 8-variable inferential model to all 29 candidate predictors, we must account for strong internal collinearity. Specifically, `pack_years` is algebraically derived from `cigarettes_per_day` and `smoking_years` ($r > 0.81$ with both), and clinical biomarkers (fev1_x10, crp_level, and oxygen_saturation) correlate strongly with one another ($|r| > 0.83$). Using penalized regression (such as Lasso or Elastic Net) or stepwise AIC/BIC selection on the training set will help eliminate redundant predictors and stabilize coefficient estimates."
